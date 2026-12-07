@@ -2,6 +2,7 @@ import { buatXlsx } from './xlsx.js'
 import { createClient } from '@supabase/supabase-js'
 import demoModules from './demoModules.json'
 import { buatDataDemo } from './demo.js'
+import { isiKolomContoh } from './demoKolom.js'
 import { normalNama, mkDari, kodeKeras, SERVER_REKON, cekToleransiOpen } from './match.js'
 
 // ---------------------------------------------------------------------
@@ -198,7 +199,7 @@ export async function batalkanMatch(logId, alasan, user, db) {
 // ---------------------------------------------------------------------
 let DEMO = null
 function dataDemo() {
-  if (!DEMO) DEMO = buatDataDemo(demoModules)
+  if (!DEMO) { DEMO = buatDataDemo(demoModules); isiKolomContoh(DEMO.trx) }
   return structuredClone(DEMO)
 }
 function simpanDemo(db) { DEMO = structuredClone({ modul: db.modul, trx: db.trx, alias: db.alias, log: db.log, sumber: db.sumber }) }

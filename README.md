@@ -66,6 +66,10 @@ Isi tabel `transaksi_rekon` dari output IRS (Table Editor > Insert > Import data
 | referensi | no. referensi (opsional) |
 | status | `Matched` / `Unmatched` |
 | pasangan_id | id baris pasangannya (untuk yang sudah Matched) |
+| cur, branch, intact | mata uang, kode cabang, nomor rekening internal (opsional) |
+| no_gl, gl_name, sic, kategori_fitur | rincian GL (opsional) |
+
+Kolom opsional di atas dipakai tabel **Rincian per GL / GNC** di halaman Detail Data. Untuk data contoh, isi dengan menjalankan `supabase/data-contoh-kolom.sql`.
 
 Kalau tabel server dibuat setelah `setup.sql`, jalankan ulang `setup.sql` supaya user login diberi izin baca. Tabel status modul per server (`ECO_H1`, `CTO_H1`, `ECO_H0`) memakai kolom `ObjectiveID`, `NAME` (BISNIS UNIT), `ObjectiveName`, `Active/Inactive`, `Terakhir_Jalan`, `STATUS_REKON`, `STATUS_TRANSAKSI`. Daftar tabelnya diatur di `VITE_TABEL_SERVER`.
 

@@ -3,6 +3,8 @@ import { Download } from 'lucide-react'
 import { itemRekon, angka, persen, rupiah, tgl, selisihHari, unduhCSV } from '../lib.js'
 import { mkDari, normalNama, uraiMK } from '../match.js'
 import { KAT, katDari } from '../components/konstanta.js'
+import { TabelGL } from '../components/TabelGL.jsx'
+import { rekapGL } from '../rekapGL.js'
 
 const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const dua = (n) => String(n).padStart(2, '0')
@@ -81,7 +83,7 @@ export function DetailData({ db, posisi, servers, kategori }) {
   const bulan = f.bulan ?? +posisi.slice(5, 7) // 0 = semua bulan
   const rata = f.tipe === 'rata'
 
-  const items = useMemo(() => itemRekon(db.trx).map((t) => ({ ...t, _unit: normalNama(t.unit_kerja), _uang: uraiMK(mkDari(t)).uang })), [db])
+  const items = useMemo(() => itemRekon(db.trx).map((t) => ({ ...t, _unit: normalNama(t.unit_kerja), _uang: t.cur ? [t.cur] : uraiMK(mkDari(t)).uang })), [db])
   const opsi = useMemo(() => {
     const unit = new Map(), uang = new Set(), bln = new Set()
     for (const t of items) {
@@ -91,6 +93,10 @@ export function DetailData({ db, posisi, servers, kategori }) {
     }
     return { unit: [...unit].sort((a, b) => a[1].localeCompare(b[1])), uang: [...uang].sort(), bln: [...bln].sort() }
   }, [items])
+  const glSemua = useMemo(() => rekapGL(db.trx, db.modul), [db])
+  const gl = useMemo(() => (f.unit || f.uang
+    ? rekapGL(db.trx.filter((t) => !f.unit || normalNama(t.unit_kerja) === f.unit), db.modul).filter((g) => !f.uang || (f.uang === '-' ? !g.cur : g.cur === f.uang))
+    : glSemua), [db, glSemua, f.unit, f.uang])
 
   const hasil = useMemo(() => {
     if (!posisi) return null
@@ -111,7 +117,7 @@ export function DetailData({ db, posisi, servers, kategori }) {
     return { p, kini, lalu, hariAda, baris: daftarBaris(kategori).map((b) => ({ ...b, kini: nilai(b, kini), lalu: nilai(b, lalu) })) }
   }, [items, posisi, tahun, bulan, f, servers, kategori, rata])
 
-  if (!hasil) return <div className="card empty">Belum ada data transaksi.</div>
+  if (!hasil) return <><div className="card empty">Belum ada data transaksi.</div><TabelGL rows={gl} /></>
   const { p, kini, lalu, hariAda, baris } = hasil
   const kol = [...servers, 'Total'], T = kol.length - 1
   const gagal = db.sumber.filter((s) => !s.ok).length
@@ -132,7 +138,7 @@ export function DetailData({ db, posisi, servers, kategori }) {
   const trxPilihan = kini.kolom[T]
   const unduhTrx = () => unduhCSV(`rekon_item_${p.kini.dari}_sd_${p.kini.sampai}.csv`, [
     ['ID', (r) => r.id], ['Tanggal', (r) => r.tanggal], ['Server', (r) => r.server], ['Sisi', (r) => r.sisi], ['Modul', (r) => r.modul],
-    ['Unit kerja', (r) => r.unit_kerja], ['Nominal', (r) => r.nominal], ['Referensi', (r) => r.referensi], ['Status', (r) => r.status],
+    ['Unit kerja', (r) => r.unit_kerja], ['CUR', (r) => r.cur], ['Branch', (r) => r.branch], ['Intact', (r) => r.intact], ['Nominal', (r) => r.nominal], ['Referensi', (r) => r.referensi], ['Status', (r) => r.status],
     ['Kategori unmatch', (r) => (belum(r) ? KAT[katDari(kategori, r)][0] : '')], ['Alasan', (r) => r.alasan], ['Metode match', (r) => r.metode_match], ['Di-match oleh', (r) => r.matched_by],
   ], trxPilihan)
 
@@ -186,6 +192,8 @@ export function DetailData({ db, posisi, servers, kategori }) {
         </table></div>
         <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>Nominal: T = triliun, M = miliar, jt = juta. Δ rasio dalam basis poin (100 bps = 1%). Hijau = membaik, merah = memburuk.{p.berjalan && ' Periode masih berjalan, jadi pembanding dipotong di hari yang sama.'}</p>
       </div>
+
+      <TabelGL rows={gl} />
     </>
   )
 }

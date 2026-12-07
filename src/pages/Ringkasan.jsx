@@ -29,11 +29,11 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
   return (
     <>
       <div className="kpis">
-        <Kpi t="Item rekon" v={angka(s.total)} s={<>pasangan matched + baris unmatched</>} tp={{ judul: 'Item rekon per server', sub: `${angka(s.total)} item`, baris: srvUrut.map((x) => ({ w: x.w, l: x.sv, v: angka(x.r.total) })), catatan: 'Satu pasangan Matched dihitung 1, satu baris Unmatched dihitung 1.' }} />
+        <Kpi t="Item rekon" v={angka(s.total)} s="matched + unmatched" tp={{ judul: 'Item rekon per server', sub: `${angka(s.total)} item`, baris: srvUrut.map((x) => ({ w: x.w, l: x.sv, v: angka(x.r.total) })), catatan: 'Satu pasangan Matched dihitung 1, satu baris Unmatched dihitung 1.' }} />
         <Kpi t="Matched" warna="ok" v={angka(s.matched)} s={<>senilai <b>{rupiah(s.nominalMatched, true)}</b></>} tp={{ judul: 'Matched per server', sub: rupiah(s.nominalMatched), baris: srvUrut.map((x) => ({ w: x.w, l: x.sv, v: `${angka(x.r.matched)} · ${rupiah(x.r.nominalMatched, true)}` })) }} />
         <Kpi t="Unmatched" warna="err" v={angka(s.unmatched)} s={<>senilai <b>{rupiah(s.nominalUnmatched, true)}</b></>} onClick={() => buka('data', { status: 'Unmatched' })} tp={{ judul: 'Unmatched per penyebab', sub: rupiah(s.nominalUnmatched), baris: [...katBaris(un), ...srvUrut.map((x) => ({ w: x.w, l: x.sv, v: angka(x.r.unmatched) }))], catatan: 'Klik untuk membuka daftar transaksi unmatched.' }} />
         <Kpi t="Matching rate" warna="orange" v={persen(s.rate, 2)} s={<>{angka(s.matched)} dari {angka(s.total)} item</>} tp={{ judul: 'Matching rate per server', baris: srvUrut.map((x) => ({ w: x.w, l: x.sv, v: x.r.total ? persen(x.r.rate, 2) : '-' })), catatan: 'Item Matched dibagi semua item.' }} />
-        <Kpi t="Usulan MK" warna="warn" v={angka(usulan.unik.length)} s={<>{usulan.ambigu.length} kelompok perlu dipilih · <b>buka →</b></>} onClick={() => buka('mk')} tp={{ judul: 'Match otomatis MK', baris: [{ w: W.ok, l: 'Pasti', v: angka(nPasti) }, { w: W.warn, l: 'Perlu dicek', v: angka(usulan.unik.length - nPasti) }, { w: W.acc, l: 'Perlu pilih manual', v: angka(usulan.ambigu.length) }, { w: W.or, l: 'Selisih nominal (tidak bisa di-match)', v: angka(usulan.selisihNominal.length) }, { w: W.neu, l: 'Ditolak sistem', v: angka(usulan.ditolak.length) }], catatan: 'Semua usulan perlu dikonfirmasi. Klik untuk membuka.' }} />
+        <Kpi t="Usulan MK" warna="warn" v={angka(usulan.unik.length)} s={<>{usulan.ambigu.length} perlu dipilih · <b>buka →</b></>} onClick={() => buka('mk')} tp={{ judul: 'Match otomatis MK', baris: [{ w: W.ok, l: 'Pasti', v: angka(nPasti) }, { w: W.warn, l: 'Perlu dicek', v: angka(usulan.unik.length - nPasti) }, { w: W.acc, l: 'Perlu pilih manual', v: angka(usulan.ambigu.length) }, { w: W.or, l: 'Selisih nominal (tidak bisa di-match)', v: angka(usulan.selisihNominal.length) }, { w: W.neu, l: 'Ditolak sistem', v: angka(usulan.ditolak.length) }], catatan: 'Semua usulan perlu dikonfirmasi. Klik untuk membuka.' }} />
       </div>
 
       {kritis.length > 0 && (
@@ -66,7 +66,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
         })}
       </div>
 
-      <div className="g2">
+      <div className="g2 rata lebar-kiri">
         <div className="card">
           <div className="card-h"><div><h2>Frekuensi per hari</h2><div className="sub">Item rekon per tanggal transaksi. Arahkan kursor ke batang untuk angka lengkap.</div></div>
             <div className="lg"><span><i style={{ background: 'var(--accent)' }} />Matched</span><span><i style={{ background: 'var(--orange)' }} />Unmatched</span></div></div>
@@ -82,7 +82,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
             <div className="xax">{harian.map((h, k) => <span key={h.d}>{k % Math.ceil(harian.length / 12) === 0 ? tgl(h.d, false) : ''}</span>)}</div>
           </> : <div className="empty">Tidak ada data di periode ini.</div>}
         </div>
-        <div className="card">
+        <div className="card komposisi">
           <div className="card-h"><div><h2>Komposisi unmatch</h2><div className="sub">Klik kategori untuk melihat transaksinya.</div></div><span className="badge mut">{angka(un.length)} baris</span></div>
           <div className="mix" style={{ height: 18 }}>{perKat.map((x) => x.n ? <i key={x.k} {...tip({ judul: KAT[x.k][0], sub: `${persen((x.n / un.length) * 100)} dari unmatched`, baris: [{ w: KAT[x.k][1], l: 'Baris', v: angka(x.n) }, { l: 'Nominal', v: rupiah(x.nom) }, ...srvTampil.map((sv, k) => ({ w: SRV_HEX[servers.indexOf(sv) % 4] || SRV_HEX[k % 4], l: sv, v: angka(un.filter((t) => t.server === sv && katDari(kategori, t) === x.k).length) }))] })} style={{ flex: x.n, background: KAT[x.k][1] }} /> : null)}</div>
           <div className="legend" style={{ gridTemplateColumns: '1fr' }}>
@@ -92,7 +92,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
               </div>
             ))}
           </div>
-          <div className="howto" style={{ marginTop: 12, marginBottom: 0 }}>
+          <div className="howto" style={{ marginTop: 'auto', marginBottom: 0 }}>
             <b>Kandidat MK</b> bisa di-match di tab Match Otomatis setelah dikonfirmasi. <b>Selisih nominal</b> tidak bisa di-match, hanya ditandai dan bisa diunduh.
           </div>
         </div>
@@ -103,7 +103,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
         <TopUnit units={unitRingkas} jenis="un" posisi={posisi} onPilih={(u) => buka('unit', { unit: u })} />
       </div>
 
-      <div className="g2">
+      <div className="g2 rata">
         <div className="card">
           <div className="card-h"><h2>Insight utama</h2><span className="badge mut">posisi {tgl(posisi)}</span></div>
           <div className="ins-list">

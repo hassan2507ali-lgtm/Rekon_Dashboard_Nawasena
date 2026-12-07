@@ -56,6 +56,15 @@ create table if not exists public.transaksi_rekon (
 alter table public.transaksi_rekon add column if not exists objective_id text;
 -- Status transaksi dari IRS: OPEN / CLOSED. Dipakai untuk toleransi tanggal.
 alter table public.transaksi_rekon add column if not exists status_trx text check (status_trx in ('OPEN','CLOSED'));
+-- Rincian GL (tabel bawah di halaman Detail Data). Semua boleh kosong.
+alter table public.transaksi_rekon
+  add column if not exists cur text,             -- mata uang: IDR, USD, ...
+  add column if not exists branch text,          -- kode cabang, mis. 99105
+  add column if not exists intact text,          -- nomor rekening internal (kosong / 0 = tidak ada)
+  add column if not exists no_gl text,           -- NO GL / NO GNC (kosong = dibaca dari MK)
+  add column if not exists gl_name text,
+  add column if not exists sic text,
+  add column if not exists kategori_fitur text;
 -- MK = BIZ UNIT + "_" + OBJECTIVE NAME (dihitung otomatis oleh database)
 alter table public.transaksi_rekon add column if not exists mk text generated always as (
   case when coalesce(btrim(unit_kerja), '') = '' then btrim(modul) else btrim(unit_kerja) || '_' || btrim(modul) end
