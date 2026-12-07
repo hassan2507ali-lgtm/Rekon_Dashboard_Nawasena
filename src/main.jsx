@@ -1,22 +1,23 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bell, RefreshCw, Moon, Sun, LogOut, Download, AlertTriangle, AlertOctagon, Info, X, ArrowRight, CheckCircle2 } from 'lucide-react'
+import { Bell, RefreshCw, Moon, Sun, LogOut, AlertTriangle, AlertOctagon, Info, X, ArrowRight, CheckCircle2, LayoutDashboard, Zap, Landmark, Users, Table2, List, Server, History, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import './style.css'
 import {
-  MODE_DEMO, supabase, SLA, sesiAktif, keluar, muatData, itemRekon, angka, rupiah, tgl, tambahHari, selisihHari, unduhCSV,
+  supabase, SLA, sesiAktif, keluar, muatData, itemRekon, angka, rupiah, tgl, tambahHari, selisihHari,
 } from './lib.js'
 import { cariUsulanMK, normalNama, uraiMK, mkDari } from './match.js'
 import { TipLayer } from './tip.jsx'
-import { Login, Ringkasan, MatchMK, StatusGL, UnitKerja, DataTransaksi, StatusModul, Riwayat } from './pages/MainDashboard.jsx'
+import { Login, Ringkasan, MatchMK, StatusGL, UnitKerja, DataTransaksi, DetailData, StatusModul, Riwayat } from './pages/MainDashboard.jsx'
 
 const TABS = [
-  ['ringkasan', 'Overview'],
-  ['mk', 'Match Otomatis (MK)'],
-  ['gl', 'Status GL/GNC'],
-  ['unit', 'Unit Kerja'],
-  ['data', 'Data Transaksi'],
-  ['modul', 'Status Modul'],
-  ['riwayat', 'Riwayat Match'],
+  ['ringkasan', 'Overview', LayoutDashboard],
+  ['detail', 'Detail Data', Table2],
+  ['mk', 'Match Otomatis (MK)', Zap],
+  ['gl', 'Status GL/GNC', Landmark],
+  ['unit', 'Unit Kerja', Users],
+  ['data', 'Data Transaksi', List],
+  ['modul', 'Status Modul', Server],
+  ['riwayat', 'Riwayat Match', History],
 ]
 const PERIODE = [['semua', 'Semua'], ['1', 'Hari terakhir'], ['7', '7 hari'], ['30', '30 hari'], ['rentang', 'Rentang']]
 
@@ -45,6 +46,18 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
   const [fokus, setFokus] = useState(null) // filter tambahan saat pindah tab (mis. unit tertentu)
   const [toasts, setToasts] = useState([])
   const [popup, setPopup] = useState(false)
+  const [menuHP, setMenuHP] = useState(false) // sidebar di layar kecil
+  const [ciut, setCiut] = useState(() => { try { return localStorage.getItem('rekon_sidebar') === 'ciut' } catch { return false } })
+  const ubahCiut = () => {
+    setCiut(!ciut)
+    try { localStorage.setItem('rekon_sidebar', ciut ? 'lebar' : 'ciut') } catch { /* abaikan */ }
+  }
+  useEffect(() => {
+    if (!menuHP) return
+    const f = (e) => e.key === 'Escape' && setMenuHP(false)
+    window.addEventListener('keydown', f)
+    return () => window.removeEventListener('keydown', f)
+  }, [menuHP])
 
   const toast = useCallback((pesan, jenis = 'ok') => {
     const id = Math.random()
@@ -154,7 +167,7 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
     try { localStorage.setItem(kunciAck, JSON.stringify(n)) } catch { /* abaikan */ }
     setPopup(false)
   }
-  const buka = (tujuan, f = null) => { setTab(tujuan); setFokus(f); setPopup(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const buka = (tujuan, f = null) => { setTab(tujuan); setFokus(f); setPopup(false); setMenuHP(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const tindakLanjut = (a) => {
     const n = { ...ack, [a.id]: a.sidik }
     setAck(n)
@@ -165,51 +178,57 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
   const ctx = { db, user, items, trxF, posisi, rentang, filter, servers, usulan, kategori, toleransi, setToleransi, fokus, setFokus, buka, toast, muat, lolos, alerts: aktif }
   const nMK = usulan.unik.length + usulan.ambigu.length
   const nKritis = aktif.filter((a) => a.level === 'kritis').length
-  const sumberGagal = db?.sumber.filter((s) => !s.ok) || []
 
   return (
-    <>
+    <div className={'app' + (ciut ? ' ciut' : '') + (menuHP ? ' buka' : '')}>
+      <aside className="side">
+        <div className="side-h">
+          <div className="side-t"><b>Monitoring Rekon</b><span>E-Channel Operation</span></div>
+          <button className="side-x lebar" onClick={ubahCiut} aria-label={ciut ? 'Lebarkan sidebar' : 'Ciutkan sidebar'} title={ciut ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}>{ciut ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
+          <button className="side-x hp" onClick={() => setMenuHP(false)} aria-label="Tutup menu"><X size={18} /></button>
+        </div>
+        <nav className="side-nav" aria-label="Menu utama">
+          {TABS.map(([k, l, Ikon]) => (
+            <button key={k} className="side-i" aria-current={tab === k ? 'page' : undefined} aria-label={l} title={ciut ? l : undefined} onClick={() => buka(k)}>
+              <Ikon className="ico" /><span className="side-l">{l}</span>
+              {k === 'mk' && nMK > 0 && <span className="n">{angka(nMK)}</span>}
+              {k === 'ringkasan' && nKritis > 0 && <span className="n err">{nKritis} kritis</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="side-b">
+          <button className="side-i" onClick={() => muat()} disabled={memuat} aria-label="Muat ulang data" title={diperbarui ? 'Terakhir dimuat ' + diperbarui.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : undefined}><RefreshCw className={'ico' + (memuat ? ' putar' : '')} /><span className="side-l">{memuat ? 'Memuat…' : 'Muat ulang'}</span></button>
+          <button className="side-i keluar" onClick={onKeluar} aria-label="Keluar" title={ciut ? 'Keluar' : undefined}><LogOut className="ico" /><span className="side-l">Keluar</span></button>
+        </div>
+      </aside>
+      <div className="side-ovl" onClick={() => setMenuHP(false)} />
+      <div className="isi">
       <header className="head">
         <div className="wrap">
+          <button className="menu-hp" onClick={() => setMenuHP(true)} aria-label="Buka menu"><Menu size={26} /></button>
+          <img className="logo-dn" src={tema === 'dark' ? '/danantara-logo-putih.png' : '/danantara-logo.png'} alt="Danantara Indonesia" />
           <div className="tt">
             <div className="eyebrow">E-Channel Operation · Rekonsiliasi IRS</div>
             <h1>Dashboard Monitoring Rekon</h1>
-            <div className="head-meta">
-              {MODE_DEMO && <span className="pill demo"><AlertTriangle className="ico" />Mode demo: data contoh, belum tersambung Supabase</span>}
-              <span className={'pill ' + (sumberGagal.length ? 'err' : '')}><span className="dot" />
-                {db ? <>{servers.length} server · <b>{angka(db.trx.length)}</b> baris transaksi · posisi data <b>{tgl(posisi)}</b></> : 'Memuat data…'}
-              </span>
-              {diperbarui && <span className="pill">Dimuat {diperbarui.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>}
-              <span className="pill"><b>{user.nama}</b> · {user.peran}</span>
-            </div>
-            <div className="head-meta">
-              <button className="btn" onClick={() => setPopup(true)} title="Alert & notifikasi">
-                <Bell className="ico" /> Alert & notifikasi
-                {aktif.length > 0 && <span className="cnt">{aktif.length}</span>}
-              </button>
-              <button className="btn" onClick={() => muat()} disabled={memuat}><RefreshCw className="ico" /> Muat ulang</button>
-              <button className="btn" onClick={() => unduhItems(items)} disabled={!db}><Download className="ico" /> Unduh Excel</button>
-              <button className="btn" onClick={() => setTema(tema === 'dark' ? 'light' : 'dark')}>{tema === 'dark' ? <Sun className="ico" /> : <Moon className="ico" />}{tema === 'dark' ? 'Light mode' : 'Night mode'}</button>
-              <button className="btn" onClick={onKeluar}><LogOut className="ico" /> Keluar</button>
-            </div>
+          </div>
+          <div className="head-meta">
+            <button className="btn" onClick={() => setPopup(true)} title="Alert & notifikasi">
+              <Bell className="ico" /> Alert & notifikasi
+              {aktif.length > 0 && <span className="cnt">{aktif.length}</span>}
+            </button>
+            <button className="btn" onClick={() => setTema(tema === 'dark' ? 'light' : 'dark')}>{tema === 'dark' ? <Sun className="ico" /> : <Moon className="ico" />}{tema === 'dark' ? 'Light mode' : 'Night mode'}</button>
           </div>
           <img className="logo" src="/mandiri-logo.png" alt="Bank Mandiri" />
         </div>
       </header>
 
-      <div className="bar">
+      {/* Detail Data punya pilihan periode sendiri dan menampilkan semua server */}
+      {tab !== 'detail' && <div className="bar">
         <div className="wrap">
-          <nav className="tabs" role="tablist">
-            {TABS.map(([k, l]) => (
-              <button key={k} role="tab" className="tab" aria-selected={tab === k} onClick={() => buka(k)}>
-                {l}
-                {k === 'mk' && nMK > 0 && <span className="n">{angka(nMK)}</span>}
-                {k === 'ringkasan' && nKritis > 0 && <span className="n err">{nKritis} kritis</span>}
-              </button>
-            ))}
-          </nav>
-          <div className="row">
+          <div className="filter">
+            <div className="filter-g">
             <span className="lbl">Periode</span>
+            <div className="row">
             <div className="chips">
               {PERIODE.map(([k, l]) => <button key={k} className="chip" aria-pressed={filter.periode === k} onClick={() => setFilter({ ...filter, periode: k, dari: filter.dari || tambahHari(posisi, -6), sampai: filter.sampai || posisi })}>{l}</button>)}
             </div>
@@ -218,22 +237,25 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
               <span className="muted">s.d.</span>
               <input type="date" value={filter.sampai} min={filter.dari || undefined} onChange={(e) => setFilter({ ...filter, sampai: e.target.value })} aria-label="Sampai tanggal" />
             </>}
-            <span className="plabel">{rentang[0] ? `${tgl(rentang[0], false)} – ${tgl(rentang[1])}` : 'Semua tanggal'}</span>
-            <span className="lbl" style={{ marginLeft: 6 }}>Server</span>
+            {filter.periode !== 'rentang' && <span className="plabel">{rentang[0] ? `${tgl(rentang[0], false)} – ${tgl(rentang[1])}` : 'Semua tanggal'}</span>}
+            </div>
+            </div>
+            <div className="filter-g">
+            <div className="filter-l"><span className="lbl">Server</span>{(filter.periode !== 'semua' || filter.server !== 'Semua') && <button className="filter-r" onClick={() => setFilter({ periode: 'semua', dari: '', sampai: '', server: 'Semua' })}>Reset filter</button>}</div>
             <div className="chips">
               {['Semua', ...servers].map((s) => <button key={s} className="chip" aria-pressed={filter.server === s} onClick={() => setFilter({ ...filter, server: s })}>{s}</button>)}
             </div>
-            <span className="spacer" />
-            {(filter.periode !== 'semua' || filter.server !== 'Semua') && <button className="btn sm" onClick={() => setFilter({ periode: 'semua', dari: '', sampai: '', server: 'Semua' })}>Reset filter</button>}
+            </div>
           </div>
         </div>
-      </div>
+      </div>}
 
       <main className="wrap">
         {galat && <div className="err-box"><b>Gagal memuat data:</b> {galat}. <button className="btn sm" onClick={() => muat()}>Coba lagi</button></div>}
         {!db && memuat && <div className="card empty"><div className="spin dk" /><div style={{ marginTop: 10 }}>Memuat data rekon…</div></div>}
         {db && <>
           {tab === 'ringkasan' && <Ringkasan {...ctx} />}
+          {tab === 'detail' && <DetailData {...ctx} />}
           {tab === 'mk' && <MatchMK {...ctx} />}
           {tab === 'gl' && <StatusGL {...ctx} />}
           {tab === 'unit' && <UnitKerja {...ctx} />}
@@ -242,20 +264,13 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
           {tab === 'riwayat' && <Riwayat {...ctx} />}
         </>}
       </main>
+      </div>
 
       {popup && <PopupAlert alerts={aktif} selesai={selesai} onTutup={() => setPopup(false)} onDibaca={tandaiDibaca} onTindak={tindakLanjut} buka={buka} />}
       <div className="toasts">{toasts.map((t) => <div key={t.id} className={'toast ' + (t.jenis === 'err' ? 'err' : '')}>{t.pesan}</div>)}</div>
       <TipLayer />
-    </>
+    </div>
   )
-}
-
-function unduhItems(items) {
-  unduhCSV('rekon_item.csv', [
-    ['ID', (r) => r.id], ['Tanggal', (r) => r.tanggal], ['Server', (r) => r.server], ['Sisi', (r) => r.sisi], ['Modul', (r) => r.modul],
-    ['Unit kerja', (r) => r.unit_kerja], ['Nominal', (r) => r.nominal], ['Referensi', (r) => r.referensi], ['Status', (r) => r.status],
-    ['Alasan', (r) => r.alasan], ['Metode match', (r) => r.metode_match], ['Di-match oleh', (r) => r.matched_by],
-  ], items)
 }
 
 // ---------------------------------------------------------------------
