@@ -1,0 +1,13 @@
+# Dependensi & hasil build
+node_modules/
+dist/
+
+# Rahasia lokal
+.env
+.env.*
+!.env.example
+
+# Lain-lain
+.DS_Store
+*.log
+*.local
