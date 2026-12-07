@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import demoModules from './demoModules.json'
 import { buatDataDemo } from './demo.js'
 import { isiKolomContoh } from './demoKolom.js'
-import { normalNama, mkDari, kodeKeras, SERVER_REKON, cekToleransiOpen } from './match.js'
+import { normalNama, mkDari, kodeKeras, SERVER_REKON, cekToleransiOpen, uangDari, tambahUang } from './match.js'
 
 // ---------------------------------------------------------------------
 // KONFIGURASI (isi di file .env, lihat .env.example)
@@ -26,17 +26,33 @@ export const SLA = { peringatan: 1, kritis: 2 }
 const nf = new Intl.NumberFormat('id-ID')
 export const angka = (x) => nf.format(Math.round(x || 0))
 export const persen = (x, d = 1) => (isFinite(x) ? x : 0).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%'
-export function rupiah(x, ringkas = false) {
+/** Tulis nominal. x = angka dalam mata uang cur, atau total per mata uang dari jumlahUang().
+ *  Total: lengkap = semua mata uang; ringkas = IDR dulu, sisanya hanya disebut jumlahnya. */
+export function rupiah(x, ringkas = false, cur = 'IDR') {
+  if (x && typeof x === 'object') {
+    const isi = urutUang(Object.keys(x).filter((c) => Math.round(x[c] * 100)))
+    if (!isi.length) return rupiah(0)
+    if (!ringkas) return isi.map((c) => rupiah(x[c], false, c)).join(' · ')
+    return rupiah(x[isi[0]], true, isi[0]) + (isi.length > 1 ? ` +${isi.length - 1} valas` : '')
+  }
+  const awal = cur === 'IDR' ? 'Rp ' : cur + ' '
   const v = Number(x) || 0
-  if (!ringkas) return 'Rp ' + v.toLocaleString('id-ID', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })
+  if (!ringkas) return awal + v.toLocaleString('id-ID', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })
   const a = Math.abs(v)
-  const f = (n, s) => 'Rp ' + (v / n).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' ' + s
+  const f = (n, s) => awal + (v / n).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' ' + s
   if (a >= 1e12) return f(1e12, 'T')
   if (a >= 1e9) return f(1e9, 'M')
   if (a >= 1e6) return f(1e6, 'jt')
   if (a >= 1e3) return f(1e3, 'rb')
-  return 'Rp ' + angka(v)
+  return awal + angka(v)
 }
+export const urutUang = (a) => [...a].sort((x, y) => (y === 'IDR') - (x === 'IDR') || x.localeCompare(y))
+/** Jumlahkan per mata uang (tanpa kurs). trx(x) = baris transaksi yang menentukan mata uangnya. */
+export const jumlahUang = (arr, nilai = (t) => t.nominal, trx = (t) => t) => arr.reduce((o, t) => tambahUang(o, uangDari(trx(t)), nilai(t)), {})
+/** Bagian valas dari sebuah total, sebagai teks (untuk kolom Excel). */
+export const teksValas = (x) => { const o = { ...x }; delete o.IDR; return Object.values(o).some(Boolean) ? rupiah(o) : '' }
+/** Tanggal hari ini (WIB), acuan umur unmatch. */
+export const hariIniWIB = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 export function tgl(iso, panjang = true) {
   if (!iso) return '-'
@@ -255,8 +271,9 @@ export function itemRekon(trx) {
   return trx.filter((t) => t.status === 'Unmatched' || t.sisi === 'INTERNAL' || !t.pasangan_id)
 }
 export function ringkas(items) {
-  let m = 0, u = 0, nm = 0, nu = 0
-  for (const t of items) { if (t.status === 'Matched') { m++; nm += t.nominal } else { u++; nu += t.nominal } }
+  let m = 0, u = 0
+  const nm = {}, nu = {}
+  for (const t of items) { if (t.status === 'Matched') { m++; tambahUang(nm, uangDari(t), t.nominal) } else { u++; tambahUang(nu, uangDari(t), t.nominal) } }
   return { total: m + u, matched: m, unmatched: u, nominalMatched: nm, nominalUnmatched: nu, rate: m + u ? (m / (m + u)) * 100 : 0 }
 }
 export function kelompok(items, kunci) {

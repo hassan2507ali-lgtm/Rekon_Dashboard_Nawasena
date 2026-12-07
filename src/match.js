@@ -63,6 +63,18 @@ export function mkDari(r) {
   return bu && on ? bu + '_' + on : (on || bu)
 }
 
+const cacheUang = new Map()
+/** Mata uang sebuah baris: kolom cur, kalau kosong dibaca dari MK, kalau tidak ada dianggap IDR. */
+export function uangDari(r) {
+  const cur = String(r.cur || '').trim().toUpperCase()
+  if (cur) return cur
+  const mk = mkDari(r)
+  if (!cacheUang.has(mk)) cacheUang.set(mk, uraiMK(mk).uang[0] || 'IDR')
+  return cacheUang.get(mk)
+}
+/** Tambahkan nilai ke total per mata uang, mis. { IDR: 1000, USD: 5 }. Mata uang tidak pernah dicampur. */
+export function tambahUang(total, cur, nilai) { total[cur] = (total[cur] || 0) + nilai; return total }
+
 /** Huruf besar, semua pemisah jadi spasi, singkatan diseragamkan. */
 export function normalNama(s) {
   let t = String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')
@@ -313,27 +325,27 @@ export function statusGL(items) {
   for (const t of items) {
     const mk = mkDari(t)
     const k = t.server + '|' + mk
-    if (!perMK.has(k)) perMK.set(k, { server: t.server, mk, total: 0, unmatched: 0, nominalUnmatched: 0, tertua: null })
+    if (!perMK.has(k)) perMK.set(k, { server: t.server, mk, total: 0, unmatched: 0, nominalUnmatched: {}, tertua: null })
     const m = perMK.get(k)
     m.total++
-    if (t.status === 'Unmatched') { m.unmatched++; m.nominalUnmatched += t.nominal; if (!m.tertua || t.tanggal < m.tertua) m.tertua = t.tanggal }
+    if (t.status === 'Unmatched') { m.unmatched++; tambahUang(m.nominalUnmatched, uangDari(t), t.nominal); if (!m.tertua || t.tanggal < m.tertua) m.tertua = t.tanggal }
   }
   const perGL = new Map()
   for (const m of perMK.values()) {
     const u = uraiMK(m.mk)
     const gl = u.gl.length ? u.gl.join(' / ') : null
     const k = gl ? 'GL ' + gl : 'Tanpa nomor GL/GNC'
-    if (!perGL.has(k)) perGL.set(k, { id: k, gl, mk: [], server: new Set(), total: 0, unmatched: 0, nominalUnmatched: 0, tertua: null })
+    if (!perGL.has(k)) perGL.set(k, { id: k, gl, mk: [], server: new Set(), total: 0, unmatched: 0, nominalUnmatched: {}, tertua: null })
     const g = perGL.get(k)
     g.mk.push({ ...m, status: m.unmatched ? 'Tidak Match' : 'Match' })
     g.server.add(m.server)
-    g.total += m.total; g.unmatched += m.unmatched; g.nominalUnmatched += m.nominalUnmatched
+    g.total += m.total; g.unmatched += m.unmatched; for (const [c, n] of Object.entries(m.nominalUnmatched)) tambahUang(g.nominalUnmatched, c, n)
     if (m.tertua && (!g.tertua || m.tertua < g.tertua)) g.tertua = m.tertua
   }
   return [...perGL.values()].map((g) => {
     const mkTidak = g.mk.filter((m) => m.status === 'Tidak Match').length
     return { ...g, server: [...g.server].sort(), mkTidak, status: mkTidak ? 'Tidak Match' : 'Match', mk: g.mk.sort((a, b) => b.unmatched - a.unmatched || a.mk.localeCompare(b.mk)) }
-  }).sort((a, b) => (a.gl ? 0 : 1) - (b.gl ? 0 : 1) || b.mkTidak - a.mkTidak || b.nominalUnmatched - a.nominalUnmatched)
+  }).sort((a, b) => (a.gl ? 0 : 1) - (b.gl ? 0 : 1) || b.mkTidak - a.mkTidak || (b.nominalUnmatched.IDR || 0) - (a.nominalUnmatched.IDR || 0) || b.unmatched - a.unmatched)
 }
 
 /**

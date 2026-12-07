@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
-import { itemRekon, angka, persen, rupiah, tgl, selisihHari, unduhCSV } from '../lib.js'
-import { mkDari, normalNama, uraiMK } from '../match.js'
+import { itemRekon, angka, persen, rupiah, tgl, selisihHari, unduhCSV, urutUang } from '../lib.js'
+import { mkDari, normalNama, uraiMK, uangDari } from '../match.js'
 import { KAT, katDari } from '../components/konstanta.js'
 import { TabelGL } from '../components/TabelGL.jsx'
 import { rekapGL } from '../rekapGL.js'
@@ -33,7 +33,19 @@ const jumlah = (a) => a.reduce((x, t) => x + t.nominal, 0)
 const cocok = (t) => t.status === 'Matched'
 const belum = (t) => t.status === 'Unmatched'
 const unik = (a, f) => new Set(a.filter((t) => t.sisi === 'INTERNAL').map(f)).size
-function daftarBaris(kategori) {
+// Baris nominal per mata uang. Mata uang utama (IDR, atau yang dipilih) lengkap, sisanya ringkas.
+function barisNominal(mataUang) {
+  return mataUang.flatMap((c, i) => {
+    const n = (a) => jumlah(a.filter((t) => uangDari(t) === c)), nu = (a) => n(a.filter(belum))
+    return [
+      { l: `Nominal (${c === 'IDR' ? 'Rp' : c})`, kls: 'utama', tipe: 'rp', arah: 0, f: n },
+      ...(i ? [] : [{ l: `a. Nominal matched ${c}`, kls: 'anak', tipe: 'rp', arah: 1, f: (a) => n(a.filter(cocok)) }]),
+      { l: `${i ? 'a' : 'b'}. Nominal unmatched ${c}`, kls: 'anak', tipe: 'rp', arah: -1, f: nu },
+      ...(i ? [] : [{ l: `Nominal unmatched to total ${c}`, kls: 'rasio', tipe: 'pct', arah: -1, f: (a) => { const x = n(a); return x ? (nu(a) / x) * 100 : null } }]),
+    ]
+  })
+}
+function daftarBaris(kategori, mataUang) {
   return [
     { l: 'Item rekon', kls: 'utama top', tipe: 'n', arah: 0, f: (a) => a.length },
     { l: 'Matched', kls: 'utama', tipe: 'n', arah: 1, f: (a) => a.filter(cocok).length },
@@ -43,10 +55,7 @@ function daftarBaris(kategori) {
     { l: 'Unmatched', kls: 'utama', tipe: 'n', arah: -1, f: (a) => a.filter(belum).length },
     ...Object.keys(KAT).map((k, i) => ({ l: `${'abcd'[i]}. ${KAT[k][0].replace(/ \(.*\)/, '')}`, kls: 'anak', tipe: 'n', arah: -1, f: (a) => a.filter((t) => belum(t) && katDari(kategori, t) === k).length })),
     { l: 'Unmatched rate', kls: 'rasio', tipe: 'pct', arah: -1, f: (a) => (a.length ? (a.filter(belum).length / a.length) * 100 : null) },
-    { l: 'Nominal (Rp)', kls: 'utama', tipe: 'rp', arah: 0, f: jumlah },
-    { l: 'a. Nominal matched', kls: 'anak', tipe: 'rp', arah: 1, f: (a) => jumlah(a.filter(cocok)) },
-    { l: 'b. Nominal unmatched', kls: 'anak', tipe: 'rp', arah: -1, f: (a) => jumlah(a.filter(belum)) },
-    { l: 'Nominal unmatched to total', kls: 'rasio', tipe: 'pct', arah: -1, f: (a) => { const n = jumlah(a); return n ? (jumlah(a.filter(belum)) / n) * 100 : null } },
+    ...barisNominal(mataUang),
     { l: 'Bisnis unit bertransaksi', kls: 'anak pisah', tipe: 'unik', arah: 0, f: (a) => unik(a, (t) => t.unit_kerja) },
     { l: 'Modul bertransaksi', kls: 'anak', tipe: 'unik', arah: 0, f: (a) => unik(a, mkDari) },
   ]
@@ -114,7 +123,8 @@ export function DetailData({ db, posisi, servers, kategori }) {
       return rata && (b.tipe === 'n' || b.tipe === 'rp') ? v / x.hari : v
     })
     const hariAda = new Set(items.filter((t) => t.tanggal >= p.kini.dari && t.tanggal <= p.kini.sampai).map((t) => t.tanggal)).size
-    return { p, kini, lalu, hariAda, baris: daftarBaris(kategori).map((b) => ({ ...b, kini: nilai(b, kini), lalu: nilai(b, lalu) })) }
+    const mataUang = urutUang(new Set([...kini.kolom.at(-1), ...lalu.kolom.at(-1)].map(uangDari)))
+    return { p, kini, lalu, hariAda, baris: daftarBaris(kategori, mataUang).map((b) => ({ ...b, kini: nilai(b, kini), lalu: nilai(b, lalu) })) }
   }, [items, posisi, tahun, bulan, f, servers, kategori, rata])
 
   if (!hasil) return <><div className="card empty">Belum ada data transaksi.</div><TabelGL rows={gl} /></>
@@ -138,7 +148,7 @@ export function DetailData({ db, posisi, servers, kategori }) {
   const trxPilihan = kini.kolom[T]
   const unduhTrx = () => unduhCSV(`rekon_item_${p.kini.dari}_sd_${p.kini.sampai}.csv`, [
     ['ID', (r) => r.id], ['Tanggal', (r) => r.tanggal], ['Server', (r) => r.server], ['Sisi', (r) => r.sisi], ['Modul', (r) => r.modul],
-    ['Unit kerja', (r) => r.unit_kerja], ['CUR', (r) => r.cur], ['Branch', (r) => r.branch], ['Intact', (r) => r.intact], ['Nominal', (r) => r.nominal], ['Referensi', (r) => r.referensi], ['Status', (r) => r.status],
+    ['Unit kerja', (r) => r.unit_kerja], ['CUR', (r) => uangDari(r)], ['Branch', (r) => r.branch], ['Intact', (r) => r.intact], ['Nominal', (r) => r.nominal], ['Referensi', (r) => r.referensi], ['Status', (r) => r.status],
     ['Kategori unmatch', (r) => (belum(r) ? KAT[katDari(kategori, r)][0] : '')], ['Alasan', (r) => r.alasan], ['Metode match', (r) => r.metode_match], ['Di-match oleh', (r) => r.matched_by],
   ], trxPilihan)
 
@@ -190,7 +200,7 @@ export function DetailData({ db, posisi, servers, kategori }) {
             </Fragment>
           ))}</tbody>
         </table></div>
-        <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>Nominal: T = triliun, M = miliar, jt = juta. Δ rasio dalam basis poin (100 bps = 1%). Hijau = membaik, merah = memburuk.{p.berjalan && ' Periode masih berjalan, jadi pembanding dipotong di hari yang sama.'}</p>
+        <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>Nominal ditampilkan per mata uang, tidak dikonversi. T = triliun, M = miliar, jt = juta. Δ rasio dalam basis poin (100 bps = 1%). Hijau = membaik, merah = memburuk.{p.berjalan && ' Periode masih berjalan, jadi pembanding dipotong di hari yang sama.'}</p>
       </div>
 
       <TabelGL rows={gl} />

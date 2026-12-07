@@ -125,7 +125,7 @@ drop table if exists public."ECO_H0", public."ECO_H1", public."CTO_H0", public."
 
 ## Alert
 
-Alert dihitung dari data (bukan teks tetap): unmatch lewat SLA T+2 (kritis), T+1 s.d. T+2 (peringatan), modul tidak aktif tapi masih ada transaksi, modul aktif yang rekonnya tidak jalan, selisih nominal, dan usulan MK. Pop-up muncul otomatis saat login dan setiap kali ada alert baru atau jumlahnya bertambah. Alert hilang dari daftar dan dari angka notifikasi setelah ditekan "Tindak lanjuti" atau setelah masalahnya selesai (mis. sudah di-match), dan muncul lagi kalau jumlahnya naik. Batas SLA ada di `src/lib.js` (`SLA`).
+Alert dihitung dari data (bukan teks tetap): unmatch lewat SLA T+2 (kritis), T+1 s.d. T+2 (peringatan), modul tidak aktif tapi masih ada transaksi, modul aktif yang rekonnya tidak jalan, selisih nominal, dan usulan MK. Pop-up muncul otomatis saat login dan setiap kali ada alert baru atau jumlahnya bertambah. Alert hilang dari daftar dan dari angka notifikasi setelah ditekan "Tindak lanjuti" atau setelah masalahnya selesai (mis. sudah di-match), dan muncul lagi kalau jumlahnya naik. Umur unmatch dihitung sampai hari ini (WIB), bukan sampai tanggal data terakhir. Batas SLA ada di `src/lib.js` (`SLA`).
 
 ## Selisih nominal wajib dikonfirmasi
 

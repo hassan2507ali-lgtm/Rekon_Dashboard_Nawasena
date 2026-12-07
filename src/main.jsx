@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Bell, RefreshCw, Moon, Sun, LogOut, AlertTriangle, AlertOctagon, Info, X, ArrowRight, CheckCircle2, LayoutDashboard, Zap, Landmark, Users, Table2, List, Server, History, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import './style.css'
 import {
-  supabase, SLA, sesiAktif, keluar, muatData, itemRekon, angka, rupiah, tgl, tambahHari, selisihHari,
+  supabase, SLA, sesiAktif, keluar, muatData, itemRekon, angka, rupiah, tgl, tambahHari, selisihHari, jumlahUang, hariIniWIB,
 } from './lib.js'
 import { cariUsulanMK, normalNama, uraiMK, mkDari } from './match.js'
 import { TipLayer } from './tip.jsx'
@@ -91,6 +91,7 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
   // ---------- data turunan ----------
   const servers = useMemo(() => db ? [...new Set([...db.sumber.map((s) => s.server), ...db.trx.map((t) => t.server)])].sort() : [], [db])
   const posisi = useMemo(() => db?.trx.reduce((m, t) => (t.tanggal > m ? t.tanggal : m), '') || '', [db])
+  const hariIni = hariIniWIB() // acuan umur/SLA; posisi = tanggal data terakhir (untuk filter periode)
   const rentang = useMemo(() => {
     if (!posisi) return [null, null]
     const p = filter.periode
@@ -135,7 +136,7 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
   }, [usulanSemua])
 
   // ---------- alert (dihitung dari data, bukan teks tetap) ----------
-  const alerts = useMemo(() => db ? hitungAlert(db, posisi, usulanSemua) : [], [db, posisi, usulanSemua])
+  const alerts = useMemo(() => db ? hitungAlert(db, hariIni, usulanSemua) : [], [db, hariIni, usulanSemua])
   const kunciAck = 'rekon_ack_' + user.email
   const [ack, setAck] = useState(() => { try { return JSON.parse(localStorage.getItem(kunciAck)) || {} } catch { return {} } })
   // Alert dianggap baru kalau belum pernah dibaca atau jumlahnya NAIK sejak terakhir dibaca.
@@ -175,7 +176,7 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
     buka(a.tab, a.fokus || null)
   }
 
-  const ctx = { db, user, items, trxF, posisi, rentang, filter, servers, usulan, kategori, toleransi, setToleransi, fokus, setFokus, buka, toast, muat, lolos, alerts: aktif }
+  const ctx = { db, user, items, trxF, posisi, hariIni, rentang, filter, servers, usulan, kategori, toleransi, setToleransi, fokus, setFokus, buka, toast, muat, lolos, alerts: aktif }
   const nMK = usulan.unik.length + usulan.ambigu.length
   const nKritis = aktif.filter((a) => a.level === 'kritis').length
 
@@ -277,14 +278,14 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
 // ALERT. Setiap alert punya "sidik" (jumlah kejadian). Kalau jumlahnya
 // naik dari yang terakhir dibaca, alert dianggap baru dan pop-up muncul lagi.
 // ---------------------------------------------------------------------
-function hitungAlert(db, posisi, usulan) {
+function hitungAlert(db, hariIni, usulan) {
   const out = []
   for (const s of db.sumber) if (!s.ok) out.push({ id: 'sumber-' + s.server, level: 'kritis', judul: `Data server ${s.server} gagal dimuat`, isi: s.pesan, tab: 'modul' })
   const un = itemRekon(db.trx).filter((t) => t.status === 'Unmatched')
-  const kritis = un.filter((t) => selisihHari(posisi, t.tanggal) > SLA.kritis)
-  const warn = un.filter((t) => { const u = selisihHari(posisi, t.tanggal); return u >= SLA.peringatan && u <= SLA.kritis })
+  const kritis = un.filter((t) => selisihHari(hariIni, t.tanggal) > SLA.kritis)
+  const warn = un.filter((t) => { const u = selisihHari(hariIni, t.tanggal); return u >= SLA.peringatan && u <= SLA.kritis })
   const perServer = (arr) => [...new Set(arr.map((t) => t.server))].map((s) => `${s} ${angka(arr.filter((t) => t.server === s).length)}`).join(' · ')
-  const total = (arr) => arr.reduce((a, t) => a + t.nominal, 0)
+  const total = (arr) => jumlahUang(arr)
   if (kritis.length) out.push({ id: 'sla-kritis', level: 'kritis', judul: `${angka(kritis.length)} unmatch lewat SLA T+${SLA.kritis}`, isi: `Senilai ${rupiah(total(kritis), true)}. ${perServer(kritis)}`, tab: 'data', fokus: { status: 'Unmatched', umur: 'kritis' }, sidik: kritis.length })
   if (warn.length) out.push({ id: 'sla-warn', level: 'peringatan', judul: `${angka(warn.length)} unmatch mendekati batas SLA (T+${SLA.peringatan} s.d. T+${SLA.kritis})`, isi: `Senilai ${rupiah(total(warn), true)}. ${perServer(warn)}`, tab: 'data', fokus: { status: 'Unmatched', umur: 'warn' }, sidik: warn.length })
   const nonaktif = db.modul.filter((m) => !m.aktif && /masih/i.test(m.statusTransaksi))

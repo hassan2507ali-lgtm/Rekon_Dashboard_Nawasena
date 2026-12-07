@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Download, Search, Check } from 'lucide-react'
-import { bolehMatch, konfirmasiMatch, kelompok, angka, rupiah, tgl, waktu, unduhCSV, konfirmasiSelisih } from '../lib.js'
-import { AMBANG_MIRIP, SERVER_REKON, mkDari } from '../match.js'
+import { bolehMatch, konfirmasiMatch, kelompok, angka, rupiah, tgl, waktu, unduhCSV, konfirmasiSelisih, jumlahUang } from '../lib.js'
+import { AMBANG_MIRIP, SERVER_REKON, mkDari, uangDari } from '../match.js'
 import { tip } from '../tip.jsx'
 import { W, SRV_HEX } from '../components/konstanta.js'
 import { Kpi } from '../components/Kpi.jsx'
@@ -22,6 +22,8 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
   const [pilihN, setPilihN] = useState(() => new Set())
   const [tinjauN, setTinjauN] = useState(null)
   const boleh = bolehMatch(user)
+  const perId = useMemo(() => new Map(db.trx.map((t) => [t.id, t])), [db])
+  const uangLog = (l) => uangDari(perId.get(l.internal_id) || { mk: l.modul_internal })
   const hasil = db.log.filter((l) => l.aksi === 'MATCH_MK' && !l.dibatalkan)
 
   const cocok = (x) => !q || [mkDari(x.internal), mkDari(x.eksternal), x.internal.unit_kerja, x.internal.referensi, String(x.internal.id)].some((v) => String(v || '').toLowerCase().includes(q.toLowerCase()))
@@ -88,7 +90,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
           <Kpi t="Siap dikonfirmasi" warna="ok" v={angka(usulan.unik.length)} s={<>pasangan 1-ke-1 yang jelas</>} onClick={() => setSub('siap')} tp={{ judul: 'Siap dikonfirmasi per server', baris: SERVER_REKON.map((sv) => ({ w: SRV_HEX[Math.max(0, servers.indexOf(sv)) % 4], l: sv, v: angka(usulan.unik.filter((x) => x.internal.server === sv).length) })), catatan: 'Satu internal dengan satu eksternal, tidak ada calon lain.' }} />
           <Kpi t="Pasti" v={angka(nPasti)} s={<>perlu dicek: <b>{angka(usulan.unik.length - nPasti)}</b></>} onClick={() => { setSub('siap'); setTingkat('Pasti') }} tp={{ judul: 'Tingkat usulan', baris: [{ w: W.ok, l: 'Pasti', v: angka(nPasti) }, { w: W.warn, l: 'Perlu dicek', v: angka(usulan.unik.length - nPasti) }], catatan: 'Pasti: MK sama atau hanya beda cara tulis. Perlu dicek: salah ketik kecil, tanggal beda (transaksi OPEN), atau referensi / Objective ID beda.' }} />
           <Kpi t="Perlu pilih manual" warna="warn" v={angka(usulan.ambigu.length)} s="kelompok dengan >1 calon" onClick={() => setSub('ambigu')} tp={{ judul: 'Perlu pilih manual', sub: `${angka(usulan.ambigu.reduce((a, g) => a + g.edges.length, 0))} calon pasangan di ${angka(usulan.ambigu.length)} kelompok`, catatan: 'Satu transaksi punya lebih dari satu calon yang sama-sama cocok. Sistem tidak memilihkan.' }} />
-          <Kpi t="Selisih nominal" warna="orange" v={angka(usulan.selisihNominal.length)} s={<>tidak bisa di-match · <b>{angka(nomBelum)}</b> belum dikonfirmasi</>} onClick={() => setSub('nominal')} tp={{ judul: 'Selisih nominal', sub: `Total selisih ${rupiah(usulan.selisihNominal.reduce((a, x) => a + Math.abs(x.selisih), 0))}`, baris: SERVER_REKON.map((sv) => ({ w: SRV_HEX[Math.max(0, servers.indexOf(sv)) % 4], l: sv, v: angka(usulan.selisihNominal.filter((x) => x.internal.server === sv).length) })), catatan: 'Nominal tidak bisa di-match. Setiap selisih wajib dicek dan dikonfirmasi, lalu bisa diunduh.' }} />
+          <Kpi t="Selisih nominal" warna="orange" v={angka(usulan.selisihNominal.length)} s={<>tidak bisa di-match · <b>{angka(nomBelum)}</b> belum dikonfirmasi</>} onClick={() => setSub('nominal')} tp={{ judul: 'Selisih nominal', sub: `Total selisih ${rupiah(jumlahUang(usulan.selisihNominal, (x) => Math.abs(x.selisih), (x) => x.internal))}`, baris: SERVER_REKON.map((sv) => ({ w: SRV_HEX[Math.max(0, servers.indexOf(sv)) % 4], l: sv, v: angka(usulan.selisihNominal.filter((x) => x.internal.server === sv).length) })), catatan: 'Nominal tidak bisa di-match. Setiap selisih wajib dicek dan dikonfirmasi, lalu bisa diunduh.' }} />
           <Kpi t="Ditolak sistem" warna="neu" v={angka(usulan.ditolak.length)} s="mirip, tapi kode beda" onClick={() => setSub('ditolak')} tp={{ judul: 'Alasan ditolak', baris: [...kelompok(usulan.ditolak, (x) => x.alasan.replace(/\s*\(.*$/, '').replace(/: .*$/, ''))].sort((a, b) => b[1].length - a[1].length).slice(0, 6).map(([a, d]) => ({ w: W.neu, l: a, v: angka(d.length) })) }} />
         </div>
       </div>
@@ -124,7 +126,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
             <input type="checkbox" checked={pilih.has(x.id)} disabled={!boleh} onChange={() => tog(x.id)} />
             <div className="c-tgl"><b>{tgl(x.internal.tanggal)}</b><div className="muted" style={{ fontSize: 12 }}>{x.internal.server}</div>{x.eksternal.tanggal !== x.internal.tanggal && <div className="badge warn">eks. {tgl(x.eksternal.tanggal, false)}</div>}</div>
             <div><NamaBanding a={x.mkInternal} b={x.mkEksternal} /><Koreksi daftar={x.koreksi} /><Komponen mk={x.mkInternal} /></div>
-            <div><div className="nom">{rupiah(x.internal.nominal)}</div><div style={{ fontSize: 11.5, color: 'var(--ok-ink)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}><Check size={13} /> sama di kedua sisi</div></div>
+            <div><div className="nom">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</div><div style={{ fontSize: 11.5, color: 'var(--ok-ink)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}><Check size={13} /> sama di kedua sisi</div></div>
             <div><Skor x={x} />{x.alias && <div className="badge acc" style={{ marginTop: 4 }}>alias</div>}</div>
             <div className="why">{x.alasan.map((a) => <span key={a} className={/berbeda|Selisih|salah ketik/.test(a) ? 'w' : ''}>{a}</span>)}{x.internal.referensi && <span className="mono">Ref {x.internal.referensi}{x.eksternal.referensi && x.eksternal.referensi !== x.internal.referensi ? ' ≠ ' + x.eksternal.referensi : ''}</span>}</div>
           </label>
@@ -132,7 +134,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
         {daftar.length > batas && <div style={{ textAlign: 'center' }}><button className="btn" onClick={() => setBatas(batas + 100)}>Tampilkan lebih banyak ({angka(daftar.length - batas)} lagi)</button></div>}
         {dipilih.length > 0 && (
           <div className="sticky-act">
-            <span><b>{angka(dipilih.length)}</b> pasangan dipilih · total <b>{rupiah(dipilih.reduce((a, x) => a + x.internal.nominal, 0))}</b> · {angka(dipilih.filter((x) => x.tingkat !== 'Pasti').length)} perlu dicek</span>
+            <span><b>{angka(dipilih.length)}</b> pasangan dipilih · total <b>{rupiah(jumlahUang(dipilih, (x) => x.internal.nominal, (x) => x.internal))}</b> · {angka(dipilih.filter((x) => x.tingkat !== 'Pasti').length)} perlu dicek</span>
             <span className="spacer" />
             <button className="btn sm" onClick={() => setPilih(new Set())}>Batal pilih</button>
             <button className="btn ok" onClick={() => setTinjau(dipilih)}><CheckCircle2 size={16} /> Tinjau & konfirmasi</button>
@@ -147,7 +149,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
           const intl = [...new Map(g.edges.map((e) => [e.internal.id, e.internal])).values()]
           return (
             <div key={g.id} className="grp">
-              <div className="grp-h"><b>{g.edges[0].internal.server} · {tgl(g.edges[0].internal.tanggal)} · {rupiah(g.edges[0].internal.nominal)}</b><span className="badge warn">{intl.length} internal · {new Set(g.edges.map((e) => e.eksternal.id)).size} calon eksternal</span></div>
+              <div className="grp-h"><b>{g.edges[0].internal.server} · {tgl(g.edges[0].internal.tanggal)} · {rupiah(g.edges[0].internal.nominal, false, uangDari(g.edges[0].internal))}</b><span className="badge warn">{intl.length} internal · {new Set(g.edges.map((e) => e.eksternal.id)).size} calon eksternal</span></div>
               {intl.map((i) => (
                 <div key={i.id} style={{ marginBottom: 8 }}>
                   <div style={{ fontSize: 13, marginBottom: 4 }}>Internal <span className="mono">#{i.id}</span> · <b className="mono">{mkDari(i)}</b> · ref {i.referensi || '-'}</div>
@@ -156,7 +158,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
                       <input type="radio" name={'amb' + i.id} disabled={!boleh} checked={pilihAmbigu[i.id]?.id === e.id} onChange={() => setPilihAmbigu({ ...pilihAmbigu, [i.id]: e })} />
                       <div className="c-tgl mono">#{e.eksternal.id}</div>
                       <NamaBanding a={e.mkInternal} b={e.mkEksternal} />
-                      <div className="nom">{rupiah(e.eksternal.nominal)}</div>
+                      <div className="nom">{rupiah(e.eksternal.nominal, false, uangDari(e.eksternal))}</div>
                       <div><Skor x={e} /></div>
                       <div className="why"><span>Ref {e.eksternal.referensi || '-'}</span>{e.eksternal.tanggal !== i.tanggal && <span className="w">tgl {tgl(e.eksternal.tanggal)}</span>}</div>
                     </label>
@@ -184,7 +186,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
             <div className="row">
               <div className="chips">{[['belum', 'Belum dikonfirmasi', usulan.selisihNominal.filter((x) => !x.konfirmasi).length], ['sudah', 'Sudah dikonfirmasi', usulan.selisihNominal.filter((x) => x.konfirmasi).length], ['semua', 'Semua', usulan.selisihNominal.length]].map(([k, l, n]) => <button key={k} className="chip" aria-pressed={nomLihat === k} onClick={() => { setNomLihat(k); setPilihN(new Set()) }}>{l} <span className="n">{angka(n)}</span></button>)}</div>
               <button className="btn" disabled={!nominal.length} onClick={() => unduhCSV('selisih_nominal.csv', [
-                ['Tanggal', (x) => x.internal.tanggal], ['Server', (x) => x.internal.server], ['GL', (x) => x.mkInternal], ['BISNIS UNIT', (x) => x.internal.unit_kerja], ['OBJECTIVE NAME', (x) => x.internal.modul], ['ID internal', (x) => x.internal.id], ['Nominal internal', (x) => x.internal.nominal],
+                ['Tanggal', (x) => x.internal.tanggal], ['Server', (x) => x.internal.server], ['GL', (x) => x.mkInternal], ['BISNIS UNIT', (x) => x.internal.unit_kerja], ['OBJECTIVE NAME', (x) => x.internal.modul], ['ID internal', (x) => x.internal.id], ['CUR', (x) => uangDari(x.internal)], ['Nominal internal', (x) => x.internal.nominal],
                 ['ID eksternal', (x) => x.eksternal.id], ['GL eksternal', (x) => x.mkEksternal], ['BISNIS UNIT eksternal', (x) => x.eksternal.unit_kerja], ['OBJECTIVE NAME eksternal', (x) => x.eksternal.modul], ['Nominal eksternal', (x) => x.eksternal.nominal], ['Selisih (eks - int)', (x) => x.selisih], ['Referensi', (x) => x.internal.referensi],
                 ['Status', (x) => (x.konfirmasi ? 'Sudah dikonfirmasi' : 'Belum dikonfirmasi')], ['Dikonfirmasi oleh', (x) => x.konfirmasi?.oleh], ['Waktu konfirmasi', (x) => x.konfirmasi?.waktu], ['Catatan', (x) => x.konfirmasi?.catatan],
               ], nominal)}><Download size={16} /> Unduh daftar</button>
@@ -200,7 +202,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
                   <td className="mono">{x.mkInternal}{x.mkEksternal !== x.mkInternal && <div className="muted">eks: {x.mkEksternal}</div>}</td>
                   <td className="mono">{x.internal.unit_kerja || '-'}{x.eksternal.unit_kerja !== x.internal.unit_kerja && <div className="muted">eks: {x.eksternal.unit_kerja || '-'}</div>}</td>
                   <td className="mono">{x.internal.modul}{x.eksternal.modul !== x.internal.modul && <div className="muted">eks: {x.eksternal.modul}</div>}</td>
-                  <td className="r num">{rupiah(x.internal.nominal)}</td><td className="r num">{rupiah(x.eksternal.nominal)}</td><td className="r num" style={{ color: 'var(--err)', fontWeight: 800 }}>{x.selisih > 0 ? '+' : ''}{rupiah(x.selisih)}</td>
+                  <td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td className="r num">{rupiah(x.eksternal.nominal, false, uangDari(x.eksternal))}</td><td className="r num" style={{ color: 'var(--err)', fontWeight: 800 }}>{x.selisih > 0 ? '+' : ''}{rupiah(x.selisih, false, uangDari(x.internal))}</td>
                   <td>{x.konfirmasi
                     ? <span className="badge ok has-tip" {...tip({ judul: 'Sudah dikonfirmasi', sub: 'Tetap Unmatched, tidak di-match', baris: [{ l: 'Oleh', v: x.konfirmasi.oleh }, { l: 'Waktu', v: waktu(x.konfirmasi.waktu) }], catatan: x.konfirmasi.catatan })}><Check size={12} /> Dikonfirmasi</span>
                     : <span className="badge or">Belum dikonfirmasi</span>}<div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>tidak bisa di-match</div></td>
@@ -211,7 +213,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
           {nominal.length > 300 && <div className="pager">Menampilkan 300 dari {angka(nominal.length)}. Unduh Excel untuk daftar lengkap.</div>}
           {nomDipilih.length > 0 && (
             <div className="sticky-act">
-              <span><b>{angka(nomDipilih.length)}</b> selisih dipilih · total selisih <b>{rupiah(nomDipilih.reduce((a, x) => a + Math.abs(x.selisih), 0))}</b></span>
+              <span><b>{angka(nomDipilih.length)}</b> selisih dipilih · total selisih <b>{rupiah(jumlahUang(nomDipilih, (x) => Math.abs(x.selisih), (x) => x.internal))}</b></span>
               <span className="spacer" />
               <button className="btn sm" onClick={() => setPilihN(new Set())}>Batal pilih</button>
               <button className="btn ok" onClick={() => setTinjauN(nomDipilih)}><CheckCircle2 size={16} /> Konfirmasi selisih</button>
@@ -225,13 +227,13 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
         <div className="card">
           <div className="card-h">
             <div><h2>Sudah di-match lewat MK</h2><div className="sub">Pasangan yang sudah dikonfirmasi dan sekarang berstatus Matched. Untuk membatalkan, buka tab Riwayat Match.</div></div>
-            <button className="btn" disabled={!hasil.length} onClick={() => unduhCSV('hasil_match_mk.csv', [['Waktu', (l) => l.waktu], ['Oleh', (l) => l.oleh], ['Server', (l) => l.server], ['Tanggal trx', (l) => l.tanggal], ['MK internal', (l) => l.modul_internal], ['MK eksternal', (l) => l.modul_eksternal], ['Nominal', (l) => l.nominal], ['Catatan', (l) => l.catatan]], hasil)}><Download size={16} /> Unduh</button>
+            <button className="btn" disabled={!hasil.length} onClick={() => unduhCSV('hasil_match_mk.csv', [['Waktu', (l) => l.waktu], ['Oleh', (l) => l.oleh], ['Server', (l) => l.server], ['Tanggal trx', (l) => l.tanggal], ['MK internal', (l) => l.modul_internal], ['MK eksternal', (l) => l.modul_eksternal], ['CUR', uangLog], ['Nominal', (l) => l.nominal], ['Catatan', (l) => l.catatan]], hasil)}><Download size={16} /> Unduh</button>
           </div>
           {hasil.length ? (
             <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>Waktu</th><th>Oleh</th><th>Server</th><th>MK internal / eksternal</th><th className="r">Nominal</th><th>Status</th></tr></thead>
               <tbody>{hasil.slice(0, 300).map((l) => (
-                <tr key={l.id}><td>{waktu(l.waktu)}</td><td>{l.oleh}</td><td>{l.server}</td><td><NamaBanding a={l.modul_internal} b={l.modul_eksternal} /></td><td className="r num">{rupiah(l.nominal)}</td><td><StatusBadge s="Matched" /></td></tr>
+                <tr key={l.id}><td>{waktu(l.waktu)}</td><td>{l.oleh}</td><td>{l.server}</td><td><NamaBanding a={l.modul_internal} b={l.modul_eksternal} /></td><td className="r num">{rupiah(l.nominal, false, uangLog(l))}</td><td><StatusBadge s="Matched" /></td></tr>
               ))}</tbody>
             </table></div>
           ) : <div className="empty"><b>Belum ada</b>Belum ada pasangan yang dikonfirmasi. Pilih usulan di "Usulan siap", lalu Tinjau dan konfirmasi.</div>}
@@ -247,7 +249,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
             <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>Tanggal</th><th>Server</th><th>MK internal → eksternal</th><th className="r">Nominal</th><th>Alasan ditolak</th></tr></thead>
               <tbody>{ditolak.slice(0, 300).map((x) => (
-                <tr key={x.id}><td>{tgl(x.internal.tanggal)}</td><td>{x.internal.server}</td><td><NamaBanding a={mkDari(x.internal)} b={mkDari(x.eksternal)} /></td><td className="r num">{rupiah(x.internal.nominal)}</td><td><span className="badge err">{x.alasan}</span></td></tr>
+                <tr key={x.id}><td>{tgl(x.internal.tanggal)}</td><td>{x.internal.server}</td><td><NamaBanding a={mkDari(x.internal)} b={mkDari(x.eksternal)} /></td><td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td><span className="badge err">{x.alasan}</span></td></tr>
               ))}</tbody>
             </table></div>
           ) : <div className="empty">Tidak ada pasangan mirip yang ditolak di filter ini.</div>}
@@ -282,7 +284,7 @@ function KonfirmasiSelisihModal({ daftar, user, db, onTutup, onSelesai }) {
       kaki={<><button className="btn" onClick={onTutup} disabled={proses}>Kembali</button><button className="btn ok" disabled={!setuju || !catatan.trim() || proses} onClick={jalankan}>{proses ? <span className="spin" /> : <CheckCircle2 size={16} />} Konfirmasi</button></>}>
       <div className="tbl-wrap" style={{ maxHeight: 260 }}><table className="tbl">
         <thead><tr><th>Tanggal</th><th>Server</th><th>BISNIS UNIT / OBJECTIVE NAME</th><th className="r">Internal</th><th className="r">Eksternal</th><th className="r">Selisih</th></tr></thead>
-        <tbody>{daftar.map((x) => <tr key={x.id}><td>{tgl(x.internal.tanggal, false)}</td><td>{x.internal.server}</td><td className="mono">{x.internal.unit_kerja} / {x.internal.modul}</td><td className="r num">{rupiah(x.internal.nominal)}</td><td className="r num">{rupiah(x.eksternal.nominal)}</td><td className="r num" style={{ color: 'var(--err)', fontWeight: 800 }}>{x.selisih > 0 ? '+' : ''}{rupiah(x.selisih)}</td></tr>)}</tbody>
+        <tbody>{daftar.map((x) => <tr key={x.id}><td>{tgl(x.internal.tanggal, false)}</td><td>{x.internal.server}</td><td className="mono">{x.internal.unit_kerja} / {x.internal.modul}</td><td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td className="r num">{rupiah(x.eksternal.nominal, false, uangDari(x.eksternal))}</td><td className="r num" style={{ color: 'var(--err)', fontWeight: 800 }}>{x.selisih > 0 ? '+' : ''}{rupiah(x.selisih, false, uangDari(x.internal))}</td></tr>)}</tbody>
       </table></div>
       <div className="field" style={{ marginTop: 12 }}><label htmlFor="cn">Catatan hasil pengecekan (wajib)</label><textarea id="cn" rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Contoh: selisih karena biaya admin, sudah dicek ke data sumber" /></div>
       <label className="row" style={{ gap: 8, alignItems: 'flex-start', fontSize: 13.5 }}><input type="checkbox" checked={setuju} onChange={(e) => setSetuju(e.target.checked)} style={{ marginTop: 3 }} /> Saya sudah mengecek setiap selisih di atas ke data sumber. Transaksinya tetap Unmatched dan tidak di-match.</label>
@@ -295,7 +297,7 @@ function KonfirmasiModal({ pasangan, user, db, onTutup, onSelesai }) {
   const [catatan, setCatatan] = useState('')
   const [alias, setAlias] = useState(true)
   const [proses, setProses] = useState(false)
-  const total = pasangan.reduce((a, x) => a + x.internal.nominal, 0)
+  const total = jumlahUang(pasangan, (x) => x.internal.nominal, (x) => x.internal)
   const nPerlu = pasangan.filter((x) => x.tingkat !== 'Pasti').length
   const [cekPerlu, setCekPerlu] = useState(false)
   const semuaSama = pasangan.every((x) => Math.round(x.internal.nominal * 100) === Math.round(x.eksternal.nominal * 100))
@@ -319,7 +321,7 @@ function KonfirmasiModal({ pasangan, user, db, onTutup, onSelesai }) {
         <table className="tbl">
           <thead><tr><th>Tanggal</th><th>Server</th><th>MK internal → eksternal</th><th className="r">Nominal</th><th>Tingkat</th></tr></thead>
           <tbody>{pasangan.map((x) => (
-            <tr key={x.id}><td>{tgl(x.internal.tanggal)}</td><td>{x.internal.server}</td><td><NamaBanding a={x.mkInternal} b={x.mkEksternal} />{x.tingkat !== 'Pasti' && <div className="why" style={{ marginTop: 4 }}>{x.alasan.filter((a) => /berbeda|Selisih|salah ketik/.test(a)).map((a) => <span key={a} className="w">{a}</span>)}</div>}</td><td className="r num">{rupiah(x.internal.nominal)}</td><td><Skor x={x} /></td></tr>
+            <tr key={x.id}><td>{tgl(x.internal.tanggal)}</td><td>{x.internal.server}</td><td><NamaBanding a={x.mkInternal} b={x.mkEksternal} />{x.tingkat !== 'Pasti' && <div className="why" style={{ marginTop: 4 }}>{x.alasan.filter((a) => /berbeda|Selisih|salah ketik/.test(a)).map((a) => <span key={a} className="w">{a}</span>)}</div>}</td><td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td><Skor x={x} /></td></tr>
           ))}</tbody>
         </table>
       </div>

@@ -1,17 +1,17 @@
 import { useMemo } from 'react'
 import { Zap, AlertTriangle, AlertOctagon, Server, Users, Clock } from 'lucide-react'
-import { SLA, ringkas, kelompok, angka, persen, rupiah, tgl, selisihHari } from '../lib.js'
+import { SLA, ringkas, kelompok, angka, persen, rupiah, tgl, selisihHari, jumlahUang } from '../lib.js'
 import { tip } from '../tip.jsx'
 import { W, SRV_HEX, KAT, katDari, SRV_WARNA } from '../components/konstanta.js'
 import { Kpi } from '../components/Kpi.jsx'
 import { hitungUnit } from '../components/hitungUnit.js'
 import { TopUnit } from '../components/TopUnit.jsx'
 
-export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi, buka, alerts }) {
+export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi, hariIni, buka, alerts }) {
   const s = ringkas(items)
   const un = items.filter((t) => t.status === 'Unmatched')
   const srvTampil = filter.server === 'Semua' ? servers : [filter.server]
-  const perKat = Object.keys(KAT).map((k) => { const a = un.filter((t) => katDari(kategori, t) === k); return { k, n: a.length, nom: a.reduce((x, t) => x + t.nominal, 0) } })
+  const perKat = Object.keys(KAT).map((k) => { const a = un.filter((t) => katDari(kategori, t) === k); return { k, n: a.length, nom: jumlahUang(a) } })
   const harian = useMemo(() => {
     const g = kelompok(items, 'tanggal')
     return [...g.keys()].sort().map((d) => { const r = ringkas(g.get(d)); return { d, ...r } })
@@ -22,7 +22,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
   const tertua = un.reduce((m, t) => (!m || t.tanggal < m.tanggal ? t : m), null)
   const kritis = alerts.filter((a) => a.level === 'kritis')
   const srvUrut = srvTampil.map((sv, k) => ({ sv, w: SRV_HEX[servers.indexOf(sv) % 4] || SRV_HEX[k % 4], r: ringkas(items.filter((t) => t.server === sv)) }))
-  const katBaris = (arr) => Object.keys(KAT).map((k) => { const a = arr.filter((t) => katDari(kategori, t) === k); return a.length ? { w: KAT[k][1], l: KAT[k][0], v: `${angka(a.length)} · ${rupiah(a.reduce((x, t) => x + t.nominal, 0), true)}` } : null }).filter(Boolean)
+  const katBaris = (arr) => Object.keys(KAT).map((k) => { const a = arr.filter((t) => katDari(kategori, t) === k); return a.length ? { w: KAT[k][1], l: KAT[k][0], v: `${angka(a.length)} · ${rupiah(jumlahUang(a), true)}` } : null }).filter(Boolean)
   const nPasti = usulan.unik.filter((x) => x.tingkat === 'Pasti').length
   const unitRingkas = useMemo(() => hitungUnit(items), [items])
 
@@ -58,7 +58,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
                 </div>
                 <div>
                   <div className="sec-t">Penyebab unmatch <span>{angka(u.length)} baris</span></div>
-                  <div className="mix">{u.length ? Object.keys(KAT).map((k) => { const a = u.filter((t) => katDari(kategori, t) === k), n = a.length; return n ? <i key={k} {...tip({ judul: KAT[k][0], sub: sv, baris: [{ w: KAT[k][1], l: 'Baris', v: `${angka(n)} (${persen((n / u.length) * 100)})` }, { l: 'Nominal', v: rupiah(a.reduce((x, t) => x + t.nominal, 0)) }] })} style={{ flex: n, background: KAT[k][1] }} /> : null }) : <i style={{ flex: 1, background: 'var(--ok)' }} {...tip({ judul: sv, sub: 'Tidak ada unmatch' })} />}</div>
+                  <div className="mix">{u.length ? Object.keys(KAT).map((k) => { const a = u.filter((t) => katDari(kategori, t) === k), n = a.length; return n ? <i key={k} {...tip({ judul: KAT[k][0], sub: sv, baris: [{ w: KAT[k][1], l: 'Baris', v: `${angka(n)} (${persen((n / u.length) * 100)})` }, { l: 'Nominal', v: rupiah(jumlahUang(a)) }] })} style={{ flex: n, background: KAT[k][1] }} /> : null }) : <i style={{ flex: 1, background: 'var(--ok)' }} {...tip({ judul: sv, sub: 'Tidak ada unmatch' })} />}</div>
                 </div>
               </div>
             </div>
@@ -87,7 +87,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
           <div className="mix" style={{ height: 18 }}>{perKat.map((x) => x.n ? <i key={x.k} {...tip({ judul: KAT[x.k][0], sub: `${persen((x.n / un.length) * 100)} dari unmatched`, baris: [{ w: KAT[x.k][1], l: 'Baris', v: angka(x.n) }, { l: 'Nominal', v: rupiah(x.nom) }, ...srvTampil.map((sv, k) => ({ w: SRV_HEX[servers.indexOf(sv) % 4] || SRV_HEX[k % 4], l: sv, v: angka(un.filter((t) => t.server === sv && katDari(kategori, t) === x.k).length) }))] })} style={{ flex: x.n, background: KAT[x.k][1] }} /> : null)}</div>
           <div className="legend" style={{ gridTemplateColumns: '1fr' }}>
             {perKat.map((x) => (
-              <div key={x.k} style={{ cursor: 'pointer' }} {...tip({ judul: KAT[x.k][0], baris: srvTampil.map((sv, k) => { const a = un.filter((t) => t.server === sv && katDari(kategori, t) === x.k); return { w: SRV_HEX[servers.indexOf(sv) % 4] || SRV_HEX[k % 4], l: sv, v: `${angka(a.length)} · ${rupiah(a.reduce((z, t) => z + t.nominal, 0), true)}` } }), catatan: x.k === 'nominal' ? 'Nominal tidak bisa di-match. Klik untuk melihat dan mengunduh daftarnya.' : 'Klik untuk melihat transaksinya.' })} onClick={() => buka(x.k === 'mk' ? 'mk' : x.k === 'nominal' ? 'mk' : 'data', x.k === 'nominal' ? { sub: 'nominal' } : x.k === 'mk' ? null : { status: 'Unmatched', kat: x.k })}>
+              <div key={x.k} style={{ cursor: 'pointer' }} {...tip({ judul: KAT[x.k][0], baris: srvTampil.map((sv, k) => { const a = un.filter((t) => t.server === sv && katDari(kategori, t) === x.k); return { w: SRV_HEX[servers.indexOf(sv) % 4] || SRV_HEX[k % 4], l: sv, v: `${angka(a.length)} · ${rupiah(jumlahUang(a), true)}` } }), catatan: x.k === 'nominal' ? 'Nominal tidak bisa di-match. Klik untuk melihat dan mengunduh daftarnya.' : 'Klik untuk melihat transaksinya.' })} onClick={() => buka(x.k === 'mk' ? 'mk' : x.k === 'nominal' ? 'mk' : 'data', x.k === 'nominal' ? { sub: 'nominal' } : x.k === 'mk' ? null : { status: 'Unmatched', kat: x.k })}>
                 <i style={{ background: KAT[x.k][1] }} /><span>{KAT[x.k][0]}</span><b>{un.length ? persen((x.n / un.length) * 100) : '0%'}</b><em>{angka(x.n)} · {rupiah(x.nom, true)}</em>
               </div>
             ))}
@@ -99,8 +99,8 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
       </div>
 
       <div className="g2">
-        <TopUnit units={unitRingkas} jenis="frek" posisi={posisi} onPilih={(u) => buka('unit', { unit: u })} />
-        <TopUnit units={unitRingkas} jenis="un" posisi={posisi} onPilih={(u) => buka('unit', { unit: u })} />
+        <TopUnit units={unitRingkas} jenis="frek" hariIni={hariIni} onPilih={(u) => buka('unit', { unit: u })} />
+        <TopUnit units={unitRingkas} jenis="un" hariIni={hariIni} onPilih={(u) => buka('unit', { unit: u })} />
       </div>
 
       <div className="g2 rata">
@@ -109,9 +109,9 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
           <div className="ins-list">
             {perSrv[0] && <button className="insight" onClick={() => buka('data', { status: 'Unmatched', server: perSrv[0].sv })}><span className="ic"><Server size={18} /></span><div><div className="k">Server unmatch terbanyak</div><div className="d"><b>{perSrv[0].sv}</b> dengan {angka(perSrv[0].r.unmatched)} unmatched ({rupiah(perSrv[0].r.nominalUnmatched, true)}), matching rate {persen(perSrv[0].r.rate, 2)}.</div></div></button>}
             {perUnit[0] && <button className="insight" onClick={() => buka('unit', { unit: perUnit[0].u })}><span className="ic"><Users size={18} /></span><div><div className="k">Unit kerja unmatch terbanyak</div><div className="d"><b>{perUnit[0].u}</b> dengan {angka(perUnit[0].n)} unmatched. Total {perUnit.length} unit punya unmatch.</div></div></button>}
-            {tertua && <button className={'insight ' + (selisihHari(posisi, tertua.tanggal) > SLA.kritis ? 'err' : 'warn')} onClick={() => buka('data', { status: 'Unmatched', umur: 'kritis' })}><span className="ic"><Clock size={18} /></span><div><div className="k">Unmatch tertua</div><div className="d">Sejak <b>{tgl(tertua.tanggal)}</b> ({selisihHari(posisi, tertua.tanggal)} hari), modul <b>{tertua.modul}</b> di {tertua.server}.</div></div></button>}
+            {tertua && <button className={'insight ' + (selisihHari(hariIni, tertua.tanggal) > SLA.kritis ? 'err' : 'warn')} onClick={() => buka('data', { status: 'Unmatched', umur: 'kritis' })}><span className="ic"><Clock size={18} /></span><div><div className="k">Unmatch tertua</div><div className="d">Sejak <b>{tgl(tertua.tanggal)}</b> ({selisihHari(hariIni, tertua.tanggal)} hari), modul <b>{tertua.modul}</b> di {tertua.server}.</div></div></button>}
             <button className="insight ok" onClick={() => buka('mk')}><span className="ic"><Zap size={18} /></span><div><div className="k">Bisa diselesaikan sekarang</div><div className="d"><b>{angka(usulan.unik.length)}</b> usulan MK dengan nominal sama persis, {angka(usulan.unik.filter((x) => x.tingkat === 'Pasti').length)} di antaranya pasti.</div></div></button>
-            {usulan.selisihNominal.length > 0 && <button className="insight warn" onClick={() => buka('mk', { sub: 'nominal' })}><span className="ic"><AlertTriangle size={18} /></span><div><div className="k">Selisih nominal</div><div className="d"><b>{angka(usulan.selisihNominal.length)}</b> pasangan selisih nominal, total selisih {rupiah(usulan.selisihNominal.reduce((a, x) => a + Math.abs(x.selisih), 0), true)}.</div></div></button>}
+            {usulan.selisihNominal.length > 0 && <button className="insight warn" onClick={() => buka('mk', { sub: 'nominal' })}><span className="ic"><AlertTriangle size={18} /></span><div><div className="k">Selisih nominal</div><div className="d"><b>{angka(usulan.selisihNominal.length)}</b> pasangan selisih nominal, total selisih {rupiah(jumlahUang(usulan.selisihNominal, (x) => Math.abs(x.selisih), (x) => x.internal), true)}.</div></div></button>}
           </div>
         </div>
         <div className="navy" style={{ marginBottom: 0 }}>
@@ -134,7 +134,7 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
           </table></div>
         </div>
       </div>
-      <p className="muted" style={{ fontSize: 12 }}>Cara menghitung: satu <b>item rekon</b> = satu pasangan Matched (internal + eksternal dihitung 1) atau satu baris Unmatched. Matching rate = item Matched ÷ semua item. Umur unmatch dihitung dari tanggal transaksi sampai posisi data terakhir; SLA peringatan T+{SLA.peringatan}, kritis lewat T+{SLA.kritis}.</p>
+      <p className="muted" style={{ fontSize: 12 }}>Cara menghitung: satu <b>item rekon</b> = satu pasangan Matched (internal + eksternal dihitung 1) atau satu baris Unmatched. Matching rate = item Matched ÷ semua item. Umur unmatch dihitung dari tanggal transaksi sampai hari ini; nominal dijumlahkan per mata uang, tidak dikonversi; SLA peringatan T+{SLA.peringatan}, kritis lewat T+{SLA.kritis}.</p>
     </>
   )
 }

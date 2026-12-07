@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CheckCircle2, AlertTriangle, ArrowRight, Download } from 'lucide-react'
-import { angka, rupiah, selisihHari, unduhCSV } from '../lib.js'
-import { statusGL } from '../match.js'
+import { angka, rupiah, selisihHari, unduhCSV, teksValas } from '../lib.js'
+import { statusGL, tambahUang } from '../match.js'
 import { tip } from '../tip.jsx'
 import { W } from '../components/konstanta.js'
 import { Kpi } from '../components/Kpi.jsx'
@@ -10,7 +10,7 @@ import { Umur } from '../components/Badge.jsx'
 // STATUS GL / GNC
 // Aturan: GL dianggap TIDAK MATCH jika salah satu MK di dalamnya Tidak Match.
 // =====================================================================
-export function StatusGL({ items, posisi, buka }) {
+export function StatusGL({ items, hariIni, buka }) {
   const [lihat, setLihat] = useState('tidak')
   const [q, setQ] = useState('')
   const [buka1, setBuka1] = useState(null)
@@ -27,10 +27,10 @@ export function StatusGL({ items, posisi, buka }) {
         </div>
         <div className="kpis" style={{ marginBottom: 0 }}>
           <Kpi t="GL/GNC terpantau" v={angka(adaGL.length)} s={<>{angka(adaGL.reduce((a, g) => a + g.mk.length, 0))} MK</>} onClick={() => setLihat('semua')} tp={{ judul: 'GL/GNC terpantau', baris: [{ w: W.err, l: 'Tidak Match', v: angka(tidak.length) }, { w: W.ok, l: 'Match', v: angka(adaGL.length - tidak.length) }, { l: 'MK tanpa nomor GL/GNC', v: angka(semua.filter((g) => !g.gl).reduce((a, g) => a + g.mk.length, 0)) }] }} />
-          <Kpi t="GL Tidak Match" warna="err" v={angka(tidak.length)} s="minimal 1 MK tidak match" onClick={() => setLihat('tidak')} tp={{ judul: 'GL Tidak Match terbanyak', sub: 'Urut nominal unmatched', baris: [...tidak].sort((a, b) => b.nominalUnmatched - a.nominalUnmatched).slice(0, 6).map((g) => ({ w: W.err, l: `${g.gl} · ${g.mkTidak} MK`, v: rupiah(g.nominalUnmatched, true) })) }} />
+          <Kpi t="GL Tidak Match" warna="err" v={angka(tidak.length)} s="minimal 1 MK tidak match" onClick={() => setLihat('tidak')} tp={{ judul: 'GL Tidak Match terbanyak', sub: 'Urut nominal unmatched IDR', baris: [...tidak].sort((a, b) => (b.nominalUnmatched.IDR || 0) - (a.nominalUnmatched.IDR || 0)).slice(0, 6).map((g) => ({ w: W.err, l: `${g.gl} · ${g.mkTidak} MK`, v: rupiah(g.nominalUnmatched, true) })) }} />
           <Kpi t="GL Match" warna="ok" v={angka(adaGL.length - tidak.length)} s="semua MK match" onClick={() => setLihat('match')} />
           <Kpi t="MK tidak match" warna="warn" v={angka(tidak.reduce((a, g) => a + g.mkTidak, 0))} s="di GL yang tidak match" />
-          <Kpi t="Nominal unmatched" warna="orange" v={rupiah(tidak.reduce((a, g) => a + g.nominalUnmatched, 0), true)} s="di GL yang tidak match" />
+          <Kpi t="Nominal unmatched" warna="orange" v={rupiah(tidak.reduce((a, g) => { for (const [c, n] of Object.entries(g.nominalUnmatched)) tambahUang(a, c, n); return a }, {}), true)} s="di GL yang tidak match" />
         </div>
       </div>
       <div className="card">
@@ -42,13 +42,13 @@ export function StatusGL({ items, posisi, buka }) {
           </div>
           <div className="row">
             <input type="search" placeholder="Cari nomor GL atau MK…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <button className="btn sm" disabled={!rows.length} onClick={() => unduhCSV('status_gl_mk.csv', [['GL/GNC', (x) => x.g.gl || '-'], ['Status GL', (x) => x.g.status], ['Server', (x) => x.m.server], ['MK', (x) => x.m.mk], ['Status MK', (x) => x.m.status], ['Item', (x) => x.m.total], ['Unmatched', (x) => x.m.unmatched], ['Nominal unmatched', (x) => x.m.nominalUnmatched], ['Unmatch tertua', (x) => x.m.tertua]], rows.flatMap((g) => g.mk.map((m) => ({ g, m }))))}><Download size={14} /> Excel</button>
+            <button className="btn sm" disabled={!rows.length} onClick={() => unduhCSV('status_gl_mk.csv', [['GL/GNC', (x) => x.g.gl || '-'], ['Status GL', (x) => x.g.status], ['Server', (x) => x.m.server], ['MK', (x) => x.m.mk], ['Status MK', (x) => x.m.status], ['Item', (x) => x.m.total], ['Unmatched', (x) => x.m.unmatched], ['Nominal unmatched IDR', (x) => x.m.nominalUnmatched.IDR || 0], ['Nominal unmatched valas', (x) => teksValas(x.m.nominalUnmatched)], ['Unmatch tertua', (x) => x.m.tertua]], rows.flatMap((g) => g.mk.map((m) => ({ g, m }))))}><Download size={14} /> Excel</button>
           </div>
         </div>
         {rows.length ? <div className="tbl-wrap"><table className="tbl">
           <thead><tr><th>GL / GNC</th><th>Status</th><th>Server</th><th className="r">MK</th><th className="r">MK tidak match</th><th className="r">Unmatched</th><th className="r">Nominal unmatched</th><th>Unmatch tertua</th></tr></thead>
           <tbody>{rows.slice(0, 300).map((g) => (
-            <GLBaris key={g.id} g={g} posisi={posisi} terbuka={buka1 === g.id} onKlik={() => setBuka1(buka1 === g.id ? null : g.id)} buka={buka} />
+            <GLBaris key={g.id} g={g} hariIni={hariIni} terbuka={buka1 === g.id} onKlik={() => setBuka1(buka1 === g.id ? null : g.id)} buka={buka} />
           ))}</tbody>
         </table></div> : <div className="empty">Tidak ada GL di filter ini.</div>}
         {rows.length > 300 && <div className="pager">Menampilkan 300 dari {angka(rows.length)}. Unduh Excel untuk daftar lengkap.</div>}
@@ -56,7 +56,7 @@ export function StatusGL({ items, posisi, buka }) {
     </>
   )
 }
-function GLBaris({ g, posisi, terbuka, onKlik, buka }) {
+function GLBaris({ g, hariIni, terbuka, onKlik, buka }) {
   return (
     <>
       <tr className="click" onClick={onKlik} {...tip({ judul: g.gl ? 'GL/GNC ' + g.gl : 'Tanpa nomor GL/GNC', sub: `${g.status} · ${g.mkTidak} dari ${g.mk.length} MK tidak match`, baris: [...g.mk].sort((a, b) => b.unmatched - a.unmatched).slice(0, 8).map((m) => ({ w: m.status === 'Match' ? W.ok : W.err, l: m.mk, v: m.unmatched ? angka(m.unmatched) + ' unmatched' : 'Match' })), catatan: g.mk.length > 8 ? `dan ${g.mk.length - 8} MK lain. Klik untuk melihat semua.` : 'Klik untuk melihat MK.' })}>
@@ -65,7 +65,7 @@ function GLBaris({ g, posisi, terbuka, onKlik, buka }) {
         <td>{g.server.join(', ')}</td><td className="r num">{angka(g.mk.length)}</td>
         <td className="r num" style={{ color: g.mkTidak ? 'var(--err)' : undefined, fontWeight: g.mkTidak ? 800 : undefined }}>{angka(g.mkTidak)}</td>
         <td className="r num">{angka(g.unmatched)}</td><td className="r num">{rupiah(g.nominalUnmatched)}</td>
-        <td>{g.tertua ? <Umur hari={selisihHari(posisi, g.tertua)} /> : '-'}</td>
+        <td>{g.tertua ? <Umur hari={selisihHari(hariIni, g.tertua)} /> : '-'}</td>
       </tr>
       {terbuka && g.mk.map((m) => (
         <tr key={m.server + m.mk} className="sub-row">

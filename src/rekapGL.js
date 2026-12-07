@@ -2,6 +2,7 @@
 // MK yang hanya beda cara tulis digabung; nama yang ditampilkan mengikuti sisi internal.
 import { mkDari, uraiMK } from './match.js'
 
+// Dari NILAI selisih (internal - eksternal), bukan dari ada tidaknya transaksi.
 const kondisi = (tutup, buka) => (tutup && buka ? 'Selisih open dan closed' : buka ? 'Selisih open' : tutup ? 'Selisih closed' : 'Tidak ada selisih')
 const sen = (n) => Math.round(n * 100)
 
@@ -30,5 +31,5 @@ export function rekapGL(trx, modul) {
     r['trx_' + st]++
     r['selisih_' + st] += (t.sisi === 'INTERNAL' ? 1 : -1) * sen(t.nominal)
   }
-  return [...g.values()].map((r) => ({ ...r, selisih_closed: r.selisih_closed / 100, selisih_open: r.selisih_open / 100, kondisi_rekon: kondisi(r.trx_closed, r.trx_open) }))
+  return [...g.values()].map((r) => ({ ...r, selisih_closed: r.selisih_closed / 100, selisih_open: r.selisih_open / 100, kondisi_rekon: kondisi(r.selisih_closed, r.selisih_open) }))
 }
