@@ -2,12 +2,14 @@
 
 Dashboard untuk memantau rekonsiliasi IRS unit ECO di semua server: status modul, keterlambatan (SLA), hasil match/unmatch, dan **match otomatis MK (nama modul tidak sesuai)** dengan konfirmasi.
 
-## Struktur (sengaja dibuat sedikit file)
+## Struktur
 
 ```
 index.html
 src/main.jsx      kerangka aplikasi: login gate, header, tab, filter, pop-up alert
-src/pages.jsx     semua halaman: Login, Overview (Ringkasan), Match MK, Status GL, Unit Kerja, Data, Status Modul, Riwayat
+src/pages/MainDashboard.jsx  pintu masuk semua halaman (hanya daftar export)
+src/pages/        satu file per halaman: Login, Ringkasan (Overview), MatchMK, StatusGL, UnitKerja, DataTransaksi, StatusModul, Riwayat
+src/components/   komponen & konstanta yang dipakai bersama: Kpi, Modal, Drawer, Pager, Badge, KomponenMK, TopUnit, dll.
 src/lib.js        koneksi Supabase, autentikasi, muat data, hitungan, data demo
 src/match.js      mesin auto-match MK + status GL (aturan lengkap ada di komentar paling atas)
 src/style.css     tampilan (mengikuti dashboard referensi)

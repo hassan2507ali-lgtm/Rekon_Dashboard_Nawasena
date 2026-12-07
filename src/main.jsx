@@ -7,7 +7,7 @@ import {
 } from './lib.js'
 import { cariUsulanMK, normalNama, uraiMK, mkDari } from './match.js'
 import { TipLayer } from './tip.jsx'
-import { Login, Ringkasan, MatchMK, StatusGL, UnitKerja, DataTransaksi, StatusModul, Riwayat } from './pages.jsx'
+import { Login, Ringkasan, MatchMK, StatusGL, UnitKerja, DataTransaksi, StatusModul, Riwayat } from './pages/MainDashboard.jsx'
 
 const TABS = [
   ['ringkasan', 'Overview'],
