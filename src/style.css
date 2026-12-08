@@ -471,3 +471,19 @@ main.wrap{padding-top:16px;padding-bottom:40px}
   .xax span:nth-child(6n+4):not(:last-child){visibility:hidden}
   .rank-i .val{min-width:0}
 }
+
+/* ---------- tren harian & data baru hari ini ---------- */
+.hr-card{display:flex;flex-direction:column}
+.hr-isi{flex:1;display:flex;flex-direction:column}
+.hr-plot{position:relative;display:flex;flex:1;min-height:250px}
+.hr-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hr-k{position:relative;flex:1;min-width:0}
+.hr-k:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.hr-k i{position:absolute;left:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;font-style:normal}
+.hr-k i b{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);font-size:11px;line-height:1;color:var(--ink-2)}
+.hr-x{display:flex;margin-top:10px}
+.hr-x span{flex:1;min-width:0;text-align:center;font-size:10.5px;color:var(--ink-3);white-space:nowrap}
+.hr-bar{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr) 36px;gap:10px;align-items:center;font-size:12.5px;padding:5px 0}
+.hr-bar>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2)}
+.hr-bar>b{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:760px){ .hr-isi{overflow-x:auto} .hr-plot,.hr-x{min-width:560px} .hr-bar{grid-template-columns:minmax(0,120px) minmax(0,1fr) 30px} }

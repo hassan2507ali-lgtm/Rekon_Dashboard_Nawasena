@@ -5,9 +5,10 @@ import { tip } from '../tip.jsx'
 import { W, SRV_HEX, KAT, katDari, SRV_WARNA } from '../components/konstanta.js'
 import { Kpi } from '../components/Kpi.jsx'
 import { hitungUnit } from '../components/hitungUnit.js'
+import { TrenHarian, DataHariIni } from '../components/Harian.jsx'
 import { TopUnit } from '../components/TopUnit.jsx'
 
-export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi, hariIni, buka, alerts }) {
+export function Ringkasan({ db, trxF, items, servers, filter, usulan, kategori, posisi, hariIni, buka, alerts }) {
   const s = ringkas(items)
   const un = items.filter((t) => t.status === 'Unmatched')
   const srvTampil = filter.server === 'Semua' ? servers : [filter.server]
@@ -96,6 +97,11 @@ export function Ringkasan({ db, items, servers, filter, usulan, kategori, posisi
             <b>Kandidat MK</b> bisa di-match di tab Match Otomatis setelah dikonfirmasi. <b>Selisih nominal</b> tidak bisa di-match, hanya ditandai dan bisa diunduh.
           </div>
         </div>
+      </div>
+
+      <div className="g2 rata">
+        <TrenHarian trx={trxF} modul={db.modul} />
+        <DataHariIni db={db} posisi={posisi} hariIni={hariIni} servers={servers} server={filter.server} />
       </div>
 
       <div className="g2">
