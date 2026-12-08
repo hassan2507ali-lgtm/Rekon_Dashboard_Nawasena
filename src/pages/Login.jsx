@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Lock, Mail, Eye, EyeOff, ShieldCheck, Zap, Bell, ArrowRight } from 'lucide-react'
-import { MODE_DEMO, masuk, lupaSandi, daftarAkunDemo, SANDI_DEMO } from '../lib.js'
+import { MODE_DEMO, TAMPIL_AKUN_CONTOH, masuk, lupaSandi, daftarAkunDemo, SANDI_DEMO } from '../lib.js'
 
 export function Login({ onMasuk }) {
   const [email, setEmail] = useState('')
@@ -60,9 +60,9 @@ export function Login({ onMasuk }) {
           <button className="btn pri" style={{ width: '100%', justifyContent: 'center', padding: '11px 14px', fontSize: 14 }} disabled={proses}>
             {proses ? <span className="spin" /> : <>Masuk <ArrowRight size={16} /></>}
           </button>
-          {MODE_DEMO && (
+          {TAMPIL_AKUN_CONTOH && (
             <div className="info-box">
-              <b>Mode demo</b> (Supabase belum diisi di .env). Akun contoh, kata sandi <span className="mono">{SANDI_DEMO}</span>:
+              {MODE_DEMO ? <><b>Mode demo</b> (offline, data contoh). Akun contoh</> : <b>Akun contoh</b>}, kata sandi <span className="mono">{SANDI_DEMO}</span>:
               <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {daftarAkunDemo.map((a) => <button type="button" key={a.email} className="btn sm" style={{ justifyContent: 'space-between' }} onClick={() => { setEmail(a.email); setSandi(SANDI_DEMO) }}><span className="mono">{a.email}</span><span className="badge acc">{a.peran}</span></button>)}
               </div>

@@ -10,7 +10,8 @@ import { normalNama, mkDari, kodeKeras, SERVER_REKON, cekToleransiOpen, uangDari
 // ---------------------------------------------------------------------
 const SB_URL = String(import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '')
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
-export const MODE_DEMO = !SB_URL || !KEY
+// VITE_MODE_DEMO=1 memaksa mode demo (login offline, data contoh) walau Supabase sudah diisi
+export const MODE_DEMO = import.meta.env.VITE_MODE_DEMO === '1' || !SB_URL || !KEY
 export const supabase = MODE_DEMO ? null : createClient(SB_URL, KEY)
 // Tabel status modul per server. Nama tabel -> nama server yang tampil.
 export const TABEL_SERVER = (import.meta.env.VITE_TABEL_SERVER || 'ECO_H1,CTO_H1,ECO_H0')
@@ -79,12 +80,14 @@ const AKUN_DEMO = [
 ]
 export const SANDI_DEMO = 'Demo#2026'
 export const daftarAkunDemo = AKUN_DEMO
+// Kotak akun contoh di halaman masuk. Saat tersambung Supabase, hanya tampil kalau VITE_AKUN_CONTOH=1 (prototype).
+export const TAMPIL_AKUN_CONTOH = MODE_DEMO || import.meta.env.VITE_AKUN_CONTOH === '1'
 
 export async function masuk(email, sandi) {
   email = email.trim().toLowerCase()
   if (MODE_DEMO) {
     const a = AKUN_DEMO.find((x) => x.email === email)
-    if (!a) throw new Error('Aplikasi masih di MODE DEMO karena file .env belum terbaca, jadi hanya akun demo yang bisa masuk. Cek file .env lalu jalankan ulang npm run dev.')
+    if (!a) throw new Error('Aplikasi sedang di MODE DEMO, jadi hanya akun demo yang bisa masuk. Untuk memakai Supabase, isi URL dan key di .env dan kosongkan VITE_MODE_DEMO.')
     if (sandi !== SANDI_DEMO) throw new Error('Email atau kata sandi salah.')
     sessionStorage.setItem('rekon_demo_user', JSON.stringify(a))
     return a
