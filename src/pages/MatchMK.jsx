@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Download, Search, Check } from 'lucide-react'
-import { bolehMatch, konfirmasiMatch, kelompok, angka, rupiah, tgl, waktu, unduhCSV, konfirmasiSelisih, jumlahUang } from '../lib.js'
+import { CheckCircle2, Download, Search, Check, Wand2, Send } from 'lucide-react'
+import { bolehMatch, ajukanSelisih, TUJUAN_PENGAJUAN, konfirmasiMatch, kelompok, angka, rupiah, tgl, waktu, unduhCSV, konfirmasiSelisih, jumlahUang } from '../lib.js'
 import { AMBANG_MIRIP, SERVER_REKON, mkDari, uangDari } from '../match.js'
 import { tip } from '../tip.jsx'
 import { W, SRV_HEX } from '../components/konstanta.js'
 import { Kpi } from '../components/Kpi.jsx'
 import { Modal } from '../components/Modal.jsx'
+import { GenerateModal, HASIL } from '../components/GenerateModal.jsx'
 import { StatusBadge } from '../components/Badge.jsx'
 import { NamaBanding, Skor, Koreksi, Komponen } from '../components/KomponenMK.jsx'
 
@@ -21,6 +22,8 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
   const [nomLihat, setNomLihat] = useState('belum')
   const [pilihN, setPilihN] = useState(() => new Set())
   const [tinjauN, setTinjauN] = useState(null)
+  const [gen, setGen] = useState(() => new Set()) // pasangan ditolak yang sudah di-generate
+  const [genLihat, setGenLihat] = useState(null)
   const boleh = bolehMatch(user)
   const perId = useMemo(() => new Map(db.trx.map((t) => [t.id, t])), [db])
   const uangLog = (l) => uangDari(perId.get(l.internal_id) || { mk: l.modul_internal })
@@ -29,11 +32,17 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
   const cocok = (x) => !q || [mkDari(x.internal), mkDari(x.eksternal), x.internal.unit_kerja, x.internal.referensi, String(x.internal.id)].some((v) => String(v || '').toLowerCase().includes(q.toLowerCase()))
   const daftar = usulan.unik.filter((x) => (tingkat === 'Semua' || x.tingkat === tingkat) && cocok(x))
   const ambigu = usulan.ambigu.filter((g) => g.edges.some(cocok))
-  const ditolak = usulan.ditolak.filter(cocok)
-  const nominal = usulan.selisihNominal.filter((x) => cocok(x) && (nomLihat === 'semua' || (nomLihat === 'sudah' ? x.konfirmasi : !x.konfirmasi)))
+  const URUT_SARAN = { koreksi: 0, pasangan: 1, tolak: 2 } // yang bisa ditindaklanjuti di atas
+  const ditolak = usulan.ditolak.filter(cocok).sort((a, b) => URUT_SARAN[a.saran.jenis] - URUT_SARAN[b.saran.jenis])
+  // status selisih: belum -> dalam pengajuan (ASP / EDA) -> sudah dikonfirmasi
+  const stNom = (x) => (x.konfirmasi ? 'sudah' : x.pengajuan ? 'ajuan' : 'belum')
+  const nominal = usulan.selisihNominal.filter((x) => cocok(x) && (nomLihat === 'semua' || stNom(x) === nomLihat))
   const nomBisa = nominal.filter((x) => !x.konfirmasi).slice(0, 300)
   const nomDipilih = usulan.selisihNominal.filter((x) => !x.konfirmasi && pilihN.has(x.id))
-  const nomBelum = usulan.selisihNominal.filter((x) => !x.konfirmasi).length
+  const nomBelum = usulan.selisihNominal.filter((x) => stNom(x) === 'belum').length
+  const [ajukan, setAjukan] = useState(null) // daftar selisih yang akan diajukan
+  const ajuan = db.log.filter((l) => l.aksi === 'PENGAJUAN_NOMINAL' && !l.dibatalkan)
+  const selesaiAjuan = new Set(db.log.filter((l) => l.aksi === 'KONFIRMASI_NOMINAL' && !l.dibatalkan).map((l) => l.internal_id + ':' + l.eksternal_id))
   // buang pilihan yang sudah tidak ada (mis. setelah muat ulang)
   const valid = new Set(usulan.unik.map((x) => x.id))
   const dipilih = usulan.unik.filter((x) => pilih.has(x.id) && valid.has(x.id))
@@ -63,7 +72,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
               <li>Pasangan MK yang pernah dikonfirmasi dan disimpan sebagai alias</li>
               <li>Tanggal beda (berapa hari pun), kalau toleransi dipilih dan transaksi yang tanggalnya lebih awal masih OPEN, karena rekon bulk membawanya ke batch berikutnya. Pasangannya boleh OPEN atau CLOSED (Perlu dicek)</li>
             </ol></div>
-            <div><b className="err-t">Tidak bisa di-match</b><ol>
+            <div><b className="err-t">Tidak bisa di-match otomatis (cek Generate di Ditolak sistem)</b><ol>
               <li>Nominal berbeda, sekecil apa pun</li>
               <li>Nomor GL/GNC, kode cabang, atau mata uang berbeda</li>
               <li>Jenis rekon berbeda (TRX, SALDO, OBJ) atau kode H1/H2 dan angka lain berbeda</li>
@@ -101,6 +110,7 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
           <button className="chip" aria-pressed={sub === 'ambigu'} onClick={() => setSub('ambigu')}>Perlu pilih manual <span className="n">{angka(usulan.ambigu.length)}</span></button>
           <button className="chip" aria-pressed={sub === 'nominal'} onClick={() => setSub('nominal')}>Selisih nominal <span className="n">{angka(usulan.selisihNominal.length)}</span></button>
           <button className="chip" aria-pressed={sub === 'ditolak'} onClick={() => setSub('ditolak')}>Ditolak sistem <span className="n">{angka(usulan.ditolak.length)}</span></button>
+          <button className="chip" aria-pressed={sub === 'ajuan'} onClick={() => setSub('ajuan')}>Dalam pengajuan <span className="n">{angka(ajuan.filter((l) => !selesaiAjuan.has(l.internal_id + ':' + l.eksternal_id)).length)}</span></button>
           <button className="chip" aria-pressed={sub === 'hasil'} onClick={() => setSub('hasil')}>Sudah di-match <span className="n">{angka(hasil.length)}</span></button>
         </div>
         <div style={{ position: 'relative' }}><Search size={15} className="muted" style={{ position: 'absolute', left: 10, top: 10 }} /><input type="search" placeholder="Cari MK, unit, referensi, ID…" value={q} onChange={(e) => setQ(e.target.value)} style={{ paddingLeft: 32 }} /></div>
@@ -182,13 +192,13 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
       {sub === 'nominal' && (
         <div className="card">
           <div className="card-h">
-            <div><h2>Selisih nominal</h2><div className="sub">MK, server, dan tanggal cocok, tetapi nominal berbeda. <b>Nominal tidak bisa di-match.</b> Setiap selisih wajib dicek lalu dikonfirmasi; transaksinya tetap Unmatched dan konfirmasinya tercatat di Riwayat Match.</div></div>
+            <div><h2>Selisih nominal</h2><div className="sub">MK, server, dan tanggal cocok, tetapi nominal berbeda. <b>Nominal tidak bisa di-match.</b> Setiap selisih wajib dicek lalu dikonfirmasi, atau klik <b>Pengajuan</b> untuk minta dicek ulang ke ASP / EDA. Transaksinya tetap Unmatched dan semuanya tercatat di Riwayat Match.</div></div>
             <div className="row">
-              <div className="chips">{[['belum', 'Belum dikonfirmasi', usulan.selisihNominal.filter((x) => !x.konfirmasi).length], ['sudah', 'Sudah dikonfirmasi', usulan.selisihNominal.filter((x) => x.konfirmasi).length], ['semua', 'Semua', usulan.selisihNominal.length]].map(([k, l, n]) => <button key={k} className="chip" aria-pressed={nomLihat === k} onClick={() => { setNomLihat(k); setPilihN(new Set()) }}>{l} <span className="n">{angka(n)}</span></button>)}</div>
+              <div className="chips">{[['belum', 'Belum dikonfirmasi', nomBelum], ['ajuan', 'Dalam pengajuan', usulan.selisihNominal.filter((x) => stNom(x) === 'ajuan').length], ['sudah', 'Sudah dikonfirmasi', usulan.selisihNominal.filter((x) => x.konfirmasi).length], ['semua', 'Semua', usulan.selisihNominal.length]].map(([k, l, n]) => <button key={k} className="chip" aria-pressed={nomLihat === k} onClick={() => { setNomLihat(k); setPilihN(new Set()) }}>{l} <span className="n">{angka(n)}</span></button>)}</div>
               <button className="btn" disabled={!nominal.length} onClick={() => unduhCSV('selisih_nominal.csv', [
                 ['Tanggal', (x) => x.internal.tanggal], ['Server', (x) => x.internal.server], ['GL', (x) => x.mkInternal], ['BISNIS UNIT', (x) => x.internal.unit_kerja], ['OBJECTIVE NAME', (x) => x.internal.modul], ['ID internal', (x) => x.internal.id], ['CUR', (x) => uangDari(x.internal)], ['Nominal internal', (x) => x.internal.nominal],
                 ['ID eksternal', (x) => x.eksternal.id], ['GL eksternal', (x) => x.mkEksternal], ['BISNIS UNIT eksternal', (x) => x.eksternal.unit_kerja], ['OBJECTIVE NAME eksternal', (x) => x.eksternal.modul], ['Nominal eksternal', (x) => x.eksternal.nominal], ['Selisih (eks - int)', (x) => x.selisih], ['Referensi', (x) => x.internal.referensi],
-                ['Status', (x) => (x.konfirmasi ? 'Sudah dikonfirmasi' : 'Belum dikonfirmasi')], ['Dikonfirmasi oleh', (x) => x.konfirmasi?.oleh], ['Waktu konfirmasi', (x) => x.konfirmasi?.waktu], ['Catatan', (x) => x.konfirmasi?.catatan],
+                ['Status', (x) => (x.konfirmasi ? 'Sudah dikonfirmasi' : x.pengajuan ? 'Dalam pengajuan ke ' + x.pengajuan.tujuan : 'Belum dikonfirmasi')], ['Diajukan ke', (x) => x.pengajuan?.tujuan], ['Diajukan oleh', (x) => x.pengajuan?.oleh], ['Dikonfirmasi oleh', (x) => x.konfirmasi?.oleh], ['Waktu konfirmasi', (x) => x.konfirmasi?.waktu], ['Catatan', (x) => x.konfirmasi?.catatan],
               ], nominal)}><Download size={16} /> Unduh daftar</button>
             </div>
           </div>
@@ -205,7 +215,10 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
                   <td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td className="r num">{rupiah(x.eksternal.nominal, false, uangDari(x.eksternal))}</td><td className="r num" style={{ color: 'var(--err)', fontWeight: 800 }}>{x.selisih > 0 ? '+' : ''}{rupiah(x.selisih, false, uangDari(x.internal))}</td>
                   <td>{x.konfirmasi
                     ? <span className="badge ok has-tip" {...tip({ judul: 'Sudah dikonfirmasi', sub: 'Tetap Unmatched, tidak di-match', baris: [{ l: 'Oleh', v: x.konfirmasi.oleh }, { l: 'Waktu', v: waktu(x.konfirmasi.waktu) }], catatan: x.konfirmasi.catatan })}><Check size={12} /> Dikonfirmasi</span>
-                    : <span className="badge or">Belum dikonfirmasi</span>}<div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>tidak bisa di-match</div></td>
+                    : x.pengajuan
+                      ? <span className="badge acc has-tip" {...tip({ judul: 'Dalam pengajuan ke ' + x.pengajuan.tujuan, sub: 'Menunggu hasil cek ulang', baris: [{ l: 'Diajukan oleh', v: x.pengajuan.oleh }, { l: 'Waktu', v: waktu(x.pengajuan.waktu) }], catatan: x.pengajuan.catatan })}><Send size={11} /> Dalam pengajuan · {x.pengajuan.tujuan}</span>
+                      : <span className="badge or">Belum dikonfirmasi</span>}<div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>tidak bisa di-match</div>
+                    {boleh && !x.konfirmasi && !x.pengajuan && <button className="btn sm" style={{ marginTop: 6 }} onClick={() => setAjukan([x])}><Send size={13} /> Pengajuan</button>}</td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -216,12 +229,37 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
               <span><b>{angka(nomDipilih.length)}</b> selisih dipilih · total selisih <b>{rupiah(jumlahUang(nomDipilih, (x) => Math.abs(x.selisih), (x) => x.internal))}</b></span>
               <span className="spacer" />
               <button className="btn sm" onClick={() => setPilihN(new Set())}>Batal pilih</button>
+              <button className="btn" disabled={nomDipilih.some((x) => x.pengajuan)} title={nomDipilih.some((x) => x.pengajuan) ? 'Ada yang sudah dalam pengajuan' : undefined} onClick={() => setAjukan(nomDipilih)}><Send size={16} /> Ajukan cek ulang</button>
               <button className="btn ok" onClick={() => setTinjauN(nomDipilih)}><CheckCircle2 size={16} /> Konfirmasi selisih</button>
             </div>
           )}
         </div>
       )}
       {tinjauN && <KonfirmasiSelisihModal daftar={tinjauN} user={user} db={db} onTutup={() => setTinjauN(null)} onSelesai={(n, gagal) => { setTinjauN(null); setPilihN(new Set()); toast(`${angka(n)} selisih nominal dikonfirmasi${gagal ? `, ${gagal} gagal` : ''}. Transaksinya tetap Unmatched.`, gagal ? 'err' : undefined); muat(true) }} />}
+
+      {ajukan && <PengajuanModal daftar={ajukan} user={user} db={db} onTutup={() => setAjukan(null)} onSelesai={(n, gagal, tujuan) => { setAjukan(null); setPilihN(new Set()); toast(`${angka(n)} selisih diajukan ke ${tujuan} untuk dicek ulang${gagal ? `, ${gagal} gagal` : ''}. Lihat di "Dalam pengajuan".`, gagal ? 'err' : undefined); muat(true) }} />}
+
+      {sub === 'ajuan' && (
+        <div className="card">
+          <div className="card-h">
+            <div><h2>Dalam pengajuan</h2><div className="sub">Selisih nominal yang diajukan untuk dicek ulang ke ASP / EDA. Transaksinya tetap Unmatched. Setelah ada jawaban, konfirmasi selisihnya di tab Selisih nominal. Untuk membatalkan pengajuan, buka Riwayat Match.</div></div>
+            <button className="btn" disabled={!ajuan.length} onClick={() => unduhCSV('pengajuan_selisih.csv', [['Waktu', (l) => l.waktu], ['Diajukan oleh', (l) => l.oleh], ['Tujuan', (l) => l.tujuan], ['Server', (l) => l.server], ['Tanggal trx', (l) => l.tanggal], ['ID internal', (l) => l.internal_id], ['MK internal', (l) => l.modul_internal], ['ID eksternal', (l) => l.eksternal_id], ['MK eksternal', (l) => l.modul_eksternal], ['CUR', uangLog], ['Nominal internal', (l) => l.nominal], ['Selisih (eks - int)', (l) => l.selisih], ['Catatan', (l) => l.catatan], ['Status', (l) => (selesaiAjuan.has(l.internal_id + ':' + l.eksternal_id) ? 'Selesai, sudah dikonfirmasi' : 'Dalam pengajuan')]], ajuan)}><Download size={16} /> Unduh</button>
+          </div>
+          {ajuan.length ? (
+            <div className="tbl-wrap"><table className="tbl">
+              <thead><tr><th>Waktu</th><th>Diajukan oleh</th><th>Tujuan</th><th>Server</th><th>MK internal / eksternal</th><th className="r">Nominal</th><th className="r">Selisih</th><th>Catatan</th><th>Status</th></tr></thead>
+              <tbody>{ajuan.slice(0, 300).map((l) => (
+                <tr key={l.id}>
+                  <td>{waktu(l.waktu)}</td><td>{l.oleh}</td><td><b>{l.tujuan}</b></td><td>{l.server}</td><td><NamaBanding a={l.modul_internal} b={l.modul_eksternal} /></td>
+                  <td className="r num">{rupiah(l.nominal, false, uangLog(l))}</td><td className="r num" style={{ color: 'var(--err)', fontWeight: 800 }}>{l.selisih > 0 ? '+' : ''}{rupiah(l.selisih, false, uangLog(l))}</td>
+                  <td style={{ maxWidth: 220 }}>{l.catatan}</td>
+                  <td>{selesaiAjuan.has(l.internal_id + ':' + l.eksternal_id) ? <span className="badge ok"><Check size={12} /> Selesai, dikonfirmasi</span> : <span className="badge acc"><Send size={11} /> Dalam pengajuan</span>}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          ) : <div className="empty"><b>Belum ada pengajuan</b>Klik Pengajuan di tab Selisih nominal untuk minta cek ulang ke ASP / EDA.</div>}
+        </div>
+      )}
 
       {sub === 'hasil' && (
         <div className="card">
@@ -243,19 +281,28 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
       {sub === 'ditolak' && (
         <div className="card">
           <div className="card-h">
-            <div><h2>Ditolak sistem</h2><div className="sub">Pasangan dengan nominal, server, dan tanggal sama, MK-nya mirip, tetapi <b>tidak diusulkan</b> karena ada kode yang beda. Daftar ini untuk menunjukkan apa yang sengaja tidak di-match. Tidak bisa dikonfirmasi.</div></div>
+            <div><h2>Ditolak sistem</h2><div className="sub">Pasangan yang nominal dan servernya sama dan MK-nya mirip, tetapi <b>tidak diusulkan</b> karena ada yang beda. Klik <b>Generate</b> untuk melihat MK yang seharusnya. Kalau ada buktinya, MK bisa dikoreksi lalu di-match.</div></div>
+            {ditolak.length > 0 && <button className="btn pri" onClick={() => setGen(new Set([...gen, ...ditolak.map((x) => x.id)]))}><Wand2 size={16} /> Generate semua</button>}
           </div>
           {ditolak.length ? (
             <div className="tbl-wrap"><table className="tbl">
-              <thead><tr><th>Tanggal</th><th>Server</th><th>MK internal → eksternal</th><th className="r">Nominal</th><th>Alasan ditolak</th></tr></thead>
+              <thead><tr><th>Tanggal</th><th>Server</th><th>MK internal → eksternal</th><th className="r">Nominal</th><th>Alasan ditolak</th><th>Solusi</th></tr></thead>
               <tbody>{ditolak.slice(0, 300).map((x) => (
-                <tr key={x.id}><td>{tgl(x.internal.tanggal)}</td><td>{x.internal.server}</td><td><NamaBanding a={mkDari(x.internal)} b={mkDari(x.eksternal)} /></td><td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td><span className="badge err">{x.alasan}</span></td></tr>
+                <tr key={x.id}><td>{tgl(x.internal.tanggal)}</td><td>{x.internal.server}</td><td><NamaBanding a={mkDari(x.internal)} b={mkDari(x.eksternal)} /></td><td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td><span className="badge err">{x.alasan}</span></td>
+                  <td>{gen.has(x.id) && <div style={{ marginBottom: 6 }}><span className={'badge ' + HASIL[x.saran.jenis][1]}>{HASIL[x.saran.jenis][0]}</span></div>}<button className="btn sm" onClick={() => { setGen(new Set(gen).add(x.id)); setGenLihat(x) }}>{gen.has(x.id) ? 'Lihat' : <><Wand2 size={13} /> Generate</>}</button></td></tr>
               ))}</tbody>
             </table></div>
           ) : <div className="empty">Tidak ada pasangan mirip yang ditolak di filter ini.</div>}
         </div>
       )}
 
+      {genLihat && <GenerateModal x={genLihat} user={user} db={db} boleh={boleh} onTutup={() => setGenLihat(null)}
+        onSelesai={() => { setGenLihat(null); toast('MK dikoreksi dan pasangan berhasil di-match. Hasilnya ada di "Sudah di-match".'); setSub('hasil'); muat(true) }}
+        onPasangan={(edges) => {
+          // kosongkan filter dulu supaya pasangannya pasti kelihatan
+          const jelas = edges.length === 1 && usulan.unik.find((u) => u.id === edges[0].id)
+          setGenLihat(null); setTingkat('Semua'); setQ(jelas ? String(edges[0].internal.id) : ''); setSub(jelas || edges.every((p) => usulan.unik.some((u) => u.id === p.id)) ? 'siap' : 'ambigu')
+        }} />}
       {tinjau && <KonfirmasiModal pasangan={tinjau} user={user} db={db} onTutup={() => setTinjau(null)} onSelesai={(hasil) => {
         const ok = hasil.filter((h) => h.ok).length, gagal = hasil.filter((h) => !h.ok)
         if (ok) { toast(`${angka(ok)} pasangan berhasil di-match. Hasilnya ada di "Sudah di-match".`); setSub('hasil') }
@@ -266,6 +313,36 @@ export function MatchMK({ db, user, servers = SERVER_REKON, usulan, toleransi, s
   )
 }
 
+function PengajuanModal({ daftar, user, db, onTutup, onSelesai }) {
+  const [tujuan, setTujuan] = useState('')
+  const [catatan, setCatatan] = useState('')
+  const [proses, setProses] = useState(false)
+  const [galat, setGalat] = useState([])
+  const total = jumlahUang(daftar, (x) => Math.abs(x.selisih), (x) => x.internal)
+  const jalankan = async () => {
+    setProses(true)
+    const h = await ajukanSelisih(daftar, tujuan, catatan.trim(), user, db)
+    setProses(false)
+    const gagal = h.filter((x) => !x.ok)
+    if (gagal.length && gagal.length === h.length) { setGalat(gagal); return }
+    onSelesai(h.length - gagal.length, gagal.length, tujuan)
+  }
+  return (
+    <Modal lebar judul={`Pengajuan cek ulang ${angka(daftar.length)} selisih nominal`} sub={`Total selisih ${rupiah(total)} · diajukan atas nama ${user.nama}`} onTutup={() => !proses && onTutup()}
+      kaki={<><button className="btn" onClick={onTutup} disabled={proses}>Kembali</button><button className="btn pri" disabled={!tujuan || !catatan.trim() || proses} onClick={jalankan}>{proses ? <span className="spin" /> : <Send size={16} />} Ajukan{tujuan ? ' ke ' + tujuan : ''}</button></>}>
+      <div className="tbl-wrap" style={{ maxHeight: 260 }}><table className="tbl">
+        <thead><tr><th>Tanggal</th><th>Server</th><th>MK</th><th className="r">Internal</th><th className="r">Eksternal</th><th className="r">Selisih</th></tr></thead>
+        <tbody>{daftar.map((x) => <tr key={x.id}><td>{tgl(x.internal.tanggal, false)}</td><td>{x.internal.server}</td><td className="mono">{x.mkInternal}</td><td className="r num">{rupiah(x.internal.nominal, false, uangDari(x.internal))}</td><td className="r num">{rupiah(x.eksternal.nominal, false, uangDari(x.eksternal))}</td><td className="r num" style={{ color: 'var(--err)', fontWeight: 800 }}>{x.selisih > 0 ? '+' : ''}{rupiah(x.selisih, false, uangDari(x.internal))}</td></tr>)}</tbody>
+      </table></div>
+      <div className="field" style={{ marginTop: 12 }}><label htmlFor="aj-t">Ajukan ke (wajib)</label>
+        <select id="aj-t" value={tujuan} onChange={(e) => setTujuan(e.target.value)}><option value="">Pilih tujuan…</option>{TUJUAN_PENGAJUAN.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+      </div>
+      <div className="field"><label htmlFor="aj-c">Catatan untuk tim yang mengecek (wajib)</label><textarea id="aj-c" rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Contoh: mohon cek nominal di sisi eksternal, kemungkinan biaya admin belum dipotong" /></div>
+      <div className="muted" style={{ fontSize: 12 }}>Transaksinya tetap Unmatched. Statusnya menjadi <b>Dalam pengajuan</b> sampai selisihnya dikonfirmasi, dan pengajuan bisa dibatalkan dari Riwayat Match.</div>
+      {galat.length > 0 && <div className="err-box" style={{ marginTop: 10 }}>{galat.map((g) => <div key={g.id}>{g.pesan}</div>)}</div>}
+    </Modal>
+  )
+}
 function KonfirmasiSelisihModal({ daftar, user, db, onTutup, onSelesai }) {
   const [catatan, setCatatan] = useState('')
   const [setuju, setSetuju] = useState(false)

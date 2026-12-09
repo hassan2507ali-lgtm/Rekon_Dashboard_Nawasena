@@ -7,7 +7,6 @@ Dashboard untuk memantau rekonsiliasi IRS unit ECO di semua server: status modul
 ```
 index.html
 src/main.jsx      kerangka aplikasi: login gate, header, tab, filter, pop-up alert
-src/pages/MainDashboard.jsx  pintu masuk semua halaman (hanya daftar export)
 src/pages/        satu file per halaman: Login, Ringkasan (Overview), MatchMK, StatusGL, UnitKerja, DataTransaksi, StatusModul, Riwayat
 src/components/   komponen & konstanta yang dipakai bersama: Kpi, Modal, Drawer, Pager, Badge, KomponenMK, TopUnit, dll.
 src/lib.js        koneksi Supabase, autentikasi, muat data, hitungan, data demo

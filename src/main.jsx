@@ -7,7 +7,15 @@ import {
 } from './lib.js'
 import { cariUsulanMK, normalNama, uraiMK, mkDari } from './match.js'
 import { TipLayer } from './tip.jsx'
-import { Login, Ringkasan, MatchMK, StatusGL, UnitKerja, DataTransaksi, DetailData, StatusModul, Riwayat } from './pages/MainDashboard.jsx'
+import { Login } from './pages/Login.jsx'
+import { Ringkasan } from './pages/Ringkasan.jsx'
+import { MatchMK } from './pages/MatchMK.jsx'
+import { StatusGL } from './pages/StatusGL.jsx'
+import { UnitKerja } from './pages/UnitKerja.jsx'
+import { DataTransaksi } from './pages/DataTransaksi.jsx'
+import { DetailData } from './pages/DetailData.jsx'
+import { StatusModul } from './pages/StatusModul.jsx'
+import { Riwayat } from './pages/Riwayat.jsx'
 
 const TABS = [
   ['ringkasan', 'Overview', LayoutDashboard],
@@ -115,8 +123,9 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
     if (!db) return { unik: [], ambigu: [], selisihNominal: [], ditolak: [] }
     const h = cariUsulanMK(db.trx, { toleransiHari: toleransi, aliasSet, mkTerdaftar })
     // selisih nominal tidak di-match, tapi wajib dikonfirmasi (sudah dicek) oleh operator/admin
-    const kon = new Map(db.log.filter((l) => l.aksi === 'KONFIRMASI_NOMINAL' && !l.dibatalkan).map((l) => [l.internal_id + ':' + l.eksternal_id, l]))
-    h.selisihNominal = h.selisihNominal.map((x) => ({ ...x, konfirmasi: kon.get(x.internal.id + ':' + x.eksternal.id) || null }))
+    const log = (aksi) => new Map(db.log.filter((l) => l.aksi === aksi && !l.dibatalkan).map((l) => [l.internal_id + ':' + l.eksternal_id, l]))
+    const kon = log('KONFIRMASI_NOMINAL'), aju = log('PENGAJUAN_NOMINAL') // pengajuan cek ulang ke ASP / EDA
+    h.selisihNominal = h.selisihNominal.map((x) => ({ ...x, konfirmasi: kon.get(x.internal.id + ':' + x.eksternal.id) || null, pengajuan: aju.get(x.internal.id + ':' + x.eksternal.id) || null }))
     return h
   }, [db, toleransi, aliasSet, mkTerdaftar])
   const usulan = useMemo(() => ({
@@ -292,7 +301,8 @@ function hitungAlert(db, hariIni, usulan) {
   if (nonaktif.length) out.push({ id: 'nonaktif-trx', level: 'kritis', judul: `${nonaktif.length} modul tidak aktif tetapi masih ada transaksi`, isi: nonaktif.slice(0, 4).map((m) => `${m.modul} (${m.server})`).join(', ') + (nonaktif.length > 4 ? ', …' : ''), tab: 'modul', fokus: { flag: 'nonaktif-trx' }, sidik: nonaktif.length })
   const mati = db.modul.filter((m) => m.aktif && /tidak jalan/i.test(m.statusRekon) && /masih/i.test(m.statusTransaksi))
   if (mati.length) out.push({ id: 'rekon-mati', level: 'peringatan', judul: `${mati.length} modul aktif tapi rekon sudah tidak jalan, padahal masih ada transaksi`, isi: mati.slice(0, 4).map((m) => `${m.modul} (${m.server})`).join(', ') + (mati.length > 4 ? ', …' : ''), tab: 'modul', fokus: { flag: 'rekon-mati' }, sidik: mati.length })
-  const nomBelum = usulan.selisihNominal.filter((x) => !x.konfirmasi)
+  // yang sedang diajukan ke ASP / EDA tidak dihitung sebagai belum ditindaklanjuti
+  const nomBelum = usulan.selisihNominal.filter((x) => !x.konfirmasi && !x.pengajuan)
   if (nomBelum.length) out.push({ id: 'nominal', level: 'peringatan', judul: `${angka(nomBelum.length)} selisih nominal belum dikonfirmasi`, isi: 'MK cocok tapi nominal berbeda. Nominal tidak bisa di-match, cek lalu konfirmasi selisihnya.', tab: 'mk', fokus: { sub: 'nominal' }, sidik: nomBelum.length })
   if (usulan.unik.length) out.push({ id: 'mk', level: 'info', judul: `${angka(usulan.unik.length)} usulan match MK siap dikonfirmasi`, isi: `${angka(usulan.unik.filter((x) => x.tingkat === 'Pasti').length)} pasti, ${angka(usulan.unik.filter((x) => x.tingkat !== 'Pasti').length)} perlu dicek. Nominal sudah dicek sama persis.`, tab: 'mk', sidik: usulan.unik.length })
   if (usulan.ambigu.length) out.push({ id: 'mk-ambigu', level: 'info', judul: `${usulan.ambigu.length} kelompok MK perlu dipilih manual`, isi: 'Ada lebih dari satu calon pasangan dengan nominal yang sama.', tab: 'mk', fokus: { sub: 'ambigu' }, sidik: usulan.ambigu.length })

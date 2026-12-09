@@ -41,6 +41,11 @@
 //                 manusia: teks sedikit beda (kemungkinan salah ketik, kemiripan
 //                 >= 85%), tanggal beda (toleransi), atau referensi / Objective ID
 //                 berbeda. Tidak bisa dipilih massal, harus dicentang satu-satu.
+//
+// PASANGAN DITOLAK -> tombol "Generate" (lihat saranDitolak). Hasilnya salah satu dari:
+//   pasangan : salah satu transaksi sudah punya calon pasangan lain yang kodenya benar
+//   koreksi  : ada bukti MK satu sisi salah -> MK-nya bisa dikoreksi lalu di-match
+//   tolak    : tidak ada bukti / memang transaksi lain -> tetap ditolak
 // =====================================================================
 
 export const SERVER_REKON = ['ECO H1', 'CTO H1', 'ECO H0']
@@ -312,7 +317,53 @@ export function cariUsulanMK(rows, opsi = {}) {
       selisihNominal.push({ id: i.id + ':' + best.e.id, internal: i, eksternal: best.e, mkInternal: mkDari(i), mkEksternal: mkDari(best.e), selisih: (sen(best.e.nominal) - sen(i.nominal)) / 100 })
     }
   }
-  return { unik, ambigu, selisihNominal, ditolak }
+  const reg = (r) => !!terdaftar.get(r.server)?.has(U(r).kunci)
+  const saran = saranDitolak(ditolak, perI, perE, reg, U)
+  return { unik, ambigu, selisihNominal, ditolak: ditolak.map((x) => ({ ...x, saran: saran.get(x.id) })) }
+}
+
+const adaIsi = (v) => String(v ?? '').trim() !== ''
+/**
+ * Hasil "Generate" untuk pasangan yang ditolak. MK hanya boleh dikoreksi kalau ada BUKTI:
+ * nomor referensi sama, atau MK satu sisi terdaftar di server dan MK sisi lain tidak terdaftar.
+ * Aturan yang sama dicek ulang di database (fungsi koreksi_match).
+ * @returns Map(id -> { jenis: 'pasangan', edges } | { jenis: 'koreksi', acuan, benar, salah, beda[], bukti[] } | { jenis: 'tolak', alasan })
+ */
+function saranDitolak(ditolak, perI, perE, reg, U) {
+  const out = new Map(), pakai = new Map()
+  for (const x of ditolak) {
+    const { internal: i, eksternal: e } = x
+    const tolak = (alasan) => out.set(x.id, { jenis: 'tolak', alasan })
+    const edges = [...new Set([...(perI.get(i.id) || []), ...(perE.get(e.id) || [])])]
+    if (edges.length) { out.set(x.id, { jenis: 'pasangan', edges }); continue }
+    const t = i.tanggal !== e.tanggal && cekToleransiOpen(i, e)
+    if (t) { tolak(t); continue }
+    const [ui, ue] = [U(i).uang.join(), U(e).uang.join()]
+    if (uangDari(i) !== uangDari(e) || (ui && ue && ui !== ue)) { tolak(`Mata uangnya beda (${uangDari(i)} dan ${uangDari(e)}), jadi uangnya memang bukan uang yang sama walaupun angkanya sama.`); continue }
+    if (i.objective_id && e.objective_id && String(i.objective_id) !== String(e.objective_id)) { tolak(`Objective ID-nya beda (${i.objective_id} dan ${e.objective_id}), jadi ini dua modul yang berbeda.`); continue }
+    const refSama = adaIsi(i.referensi) && i.referensi === e.referensi
+    if (!refSama && adaIsi(i.referensi) && adaIsi(e.referensi)) { tolak(`Nomor referensinya beda (${i.referensi} dan ${e.referensi}), jadi ini dua transaksi yang berbeda.`); continue }
+    const [ri, re] = [reg(i), reg(e)]
+    if (!refSama && ri && re) { tolak('Kedua MK sama-sama terdaftar sebagai modul sendiri, dan tidak ada nomor referensi yang sama. Tidak ada bukti salah satunya salah tulis.'); continue }
+    if (!refSama && !ri && !re) { tolak('Kedua MK tidak terdaftar di server ini, dan tidak ada nomor referensi yang sama. Tidak diketahui mana yang benar.'); continue }
+    const acuan = ri || !re ? 'INTERNAL' : 'EKSTERNAL'
+    const [b, s] = acuan === 'INTERNAL' ? [i, e] : [e, i]
+    const beda = [['Grup bisnis', 'grup'], ['Produk', 'produk'], ['Nomor GL/GNC', 'gl'], ['Kode cabang', 'cabang'], ['Mata uang', 'uang'], ['Jenis rekon', 'jenis'], ['Kode lain', 'kode'], ['Teks', 'teks']]
+      .map(([label, f]) => ({ label, salah: [].concat(U(s)[f]).join(f === 'teks' ? ' ' : ', '), benar: [].concat(U(b)[f]).join(f === 'teks' ? ' ' : ', ') })).filter((r) => r.salah !== r.benar)
+    const bukti = ['Server dan nominal sama persis', i.tanggal === e.tanggal ? 'Tanggal sama' : 'Tanggal beda, tetapi transaksi yang lebih awal masih OPEN']
+    if (refSama) bukti.push(`Nomor referensi sama (${i.referensi})`)
+    if (reg(b)) bukti.push(`MK ${acuan.toLowerCase()} terdaftar di ${b.server}${reg(s) ? '' : `, MK ${s.sisi.toLowerCase()} tidak terdaftar`}`)
+    out.set(x.id, { jenis: 'koreksi', acuan, benar: mkDari(b), salah: mkDari(s), beda, bukti, refSama })
+    for (const id of [i.id, e.id]) pakai.set(id, (pakai.get(id) || []).concat(x.id))
+  }
+  // koreksi harus 1-ke-1; kalau satu transaksi punya beberapa kemungkinan, hanya yang referensinya sama yang dipercaya
+  const koreksi = ditolak.filter((x) => out.get(x.id).jenis === 'koreksi')
+  const ganda = koreksi.filter((x) => [x.internal.id, x.eksternal.id].some((id) => {
+    const a = pakai.get(id).map((k) => out.get(k)), kuat = a.filter((r) => r.refSama).length
+    return a.length > 1 && !(out.get(x.id).refSama && kuat === 1)
+  }))
+  for (const x of ganda) out.set(x.id, { jenis: 'tolak', alasan: 'Transaksi ini punya lebih dari satu kemungkinan koreksi, jadi sistem tidak bisa memastikan mana yang benar.' })
+  return out
 }
 
 /**

@@ -1,8 +1,4 @@
--- Menambah DATA CONTOH harian dari 4 Desember 2026 sampai HARI INI, supaya tren harian dan "Data baru hari ini" terisi.
--- Isinya karangan: meniru transaksi contoh 25 Nov - 3 Des dengan tanggal, nominal, dan referensi baru.
--- Aman diulang: tanggal yang sudah diisi dilewati. Jalankan lagi kapan pun untuk mengisi sampai hari itu.
--- JANGAN dipakai untuk data asli. Untuk menghapus hasilnya (batalkan dulu match yang sudah dikonfirmasi):
---   delete from public.transaksi_rekon where referensi like 'DH-%';
+
 begin;
 do $$ begin
   if (select count(*) from public.transaksi_rekon where id <= 7792) <> 7765

@@ -196,6 +196,12 @@ export async function konfirmasiMatch(pasangan, catatan, simpanAlias, user, db) 
   }
   return hasil
 }
+/** Koreksi MK yang salah (mengikuti sisi acuan) lalu match. Validasi akhir di database (fungsi koreksi_match). */
+export async function koreksiMatch(x, catatan, user, db) {
+  if (MODE_DEMO) return demoKoreksi(db, x, catatan, user)
+  const { error } = await supabase.rpc('koreksi_match', { p_internal: x.internal.id, p_eksternal: x.eksternal.id, p_acuan: x.saran.acuan, p_catatan: catatan })
+  if (error) throw new Error(error.code === 'PGRST202' ? 'Fungsi koreksi_match belum ada di Supabase. Jalankan ulang supabase/setup.sql.' : error.message)
+}
 // Konfirmasi selisih nominal: hanya mencatat bahwa selisih sudah dicek. Transaksi TETAP Unmatched.
 export async function konfirmasiSelisih(daftar, catatan, user, db) {
   const hasil = []
@@ -203,6 +209,17 @@ export async function konfirmasiSelisih(daftar, catatan, user, db) {
     if (MODE_DEMO) { hasil.push(demoKonfirmasiSelisih(db, p, catatan, user)); continue }
     const { data, error } = await supabase.rpc('konfirmasi_selisih', { p_internal: p.internal.id, p_eksternal: p.eksternal.id, p_catatan: catatan })
     hasil.push(error ? { ok: false, id: p.id, pesan: error.message } : { ok: true, id: p.id, log: data })
+  }
+  return hasil
+}
+// Ajukan selisih nominal untuk dicek ulang ke ASP / EDA. Hanya dicatat; transaksi TETAP Unmatched.
+export const TUJUAN_PENGAJUAN = ['ASP', 'EDA']
+export async function ajukanSelisih(daftar, tujuan, catatan, user, db) {
+  const hasil = []
+  for (const p of daftar) {
+    if (MODE_DEMO) { hasil.push(demoAjukan(db, p, tujuan, catatan, user)); continue }
+    const { data, error } = await supabase.rpc('ajukan_selisih', { p_internal: p.internal.id, p_eksternal: p.eksternal.id, p_tujuan: tujuan, p_catatan: catatan })
+    hasil.push(error ? { ok: false, id: p.id, pesan: error.code === 'PGRST202' ? 'Fungsi ajukan_selisih belum ada di Supabase. Jalankan ulang supabase/setup.sql.' : error.message } : { ok: true, id: p.id, log: data })
   }
   return hasil
 }
@@ -236,6 +253,19 @@ function demoKonfirmasiSelisih(db, p, catatan, user) {
   simpanDemo(db)
   return { ok: true, id: p.id, log: log.id }
 }
+function demoAjukan(db, p, tujuan, catatan, user) {
+  const i = db.trx.find((x) => x.id === p.internal.id), e = db.trx.find((x) => x.id === p.eksternal.id)
+  if (!i || !e) return { ok: false, id: p.id, pesan: 'Data tidak ditemukan' }
+  if (!TUJUAN_PENGAJUAN.includes(tujuan)) return { ok: false, id: p.id, pesan: 'Pilih tujuan pengajuan: ASP atau EDA' }
+  if (!String(catatan || '').trim()) return { ok: false, id: p.id, pesan: 'Catatan pengajuan wajib diisi' }
+  if (i.status !== 'Unmatched' || e.status !== 'Unmatched') return { ok: false, id: p.id, pesan: 'Salah satu transaksi sudah tidak Unmatched' }
+  if (Math.round(i.nominal * 100) === Math.round(e.nominal * 100)) return { ok: false, id: p.id, pesan: 'Nominal sama, ini bukan selisih nominal' }
+  if (db.log.some((l) => ['KONFIRMASI_NOMINAL', 'PENGAJUAN_NOMINAL'].includes(l.aksi) && !l.dibatalkan && l.internal_id === i.id && l.eksternal_id === e.id)) return { ok: false, id: p.id, pesan: 'Selisih ini sudah dikonfirmasi atau sedang dalam pengajuan' }
+  const log = { id: (db.log[0]?.id || 0) + 1, waktu: new Date().toISOString(), oleh: user.nama, aksi: 'PENGAJUAN_NOMINAL', tujuan, internal_id: i.id, eksternal_id: e.id, server: i.server, modul_internal: mkDari(i), modul_eksternal: mkDari(e), nominal: i.nominal, selisih: Math.round((e.nominal - i.nominal) * 100) / 100, tanggal: i.tanggal, catatan }
+  db.log.unshift(log)
+  simpanDemo(db)
+  return { ok: true, id: p.id, log: log.id }
+}
 function demoKonfirmasi(db, p, catatan, simpanAlias, user) {
   const i = db.trx.find((x) => x.id === p.internal.id), e = db.trx.find((x) => x.id === p.eksternal.id)
   // validasi yang sama dengan fungsi database
@@ -256,10 +286,26 @@ function demoKonfirmasi(db, p, catatan, simpanAlias, user) {
   simpanDemo(db)
   return { ok: true, id: p.id, log: log.id }
 }
+const KOLOM_KOREKSI = ['unit_kerja', 'modul', 'objective_id', 'cur', 'branch', 'intact', 'no_gl', 'gl_name', 'sic', 'kategori_fitur']
+function demoKoreksi(db, x, catatan, user) {
+  if (x.saran?.jenis !== 'koreksi') throw new Error('Pasangan ini tidak bisa dikoreksi')
+  if (!String(catatan || '').trim()) throw new Error('Alasan koreksi wajib diisi')
+  const i = db.trx.find((t) => t.id === x.internal.id), e = db.trx.find((t) => t.id === x.eksternal.id)
+  const [b, s] = x.saran.acuan === 'INTERNAL' ? [i, e] : [e, i]
+  const mk = { modul_internal: mkDari(i), modul_eksternal: mkDari(e) }
+  const ambil = (r) => Object.fromEntries(KOLOM_KOREKSI.map((k) => [k, r[k] ?? null]))
+  const koreksi = { id: s.id, sisi: s.sisi, sebelum: ambil(s), sesudah: ambil(b), mk_salah: mkDari(s), mk_benar: mkDari(b) }
+  Object.assign(s, koreksi.sesudah)
+  const h = demoKonfirmasi(db, { ...x, skor: null }, catatan, false, user)
+  if (!h.ok) { Object.assign(s, koreksi.sebelum); throw new Error(h.pesan) }
+  Object.assign(db.log.find((l) => l.id === h.log), mk, { koreksi })
+  simpanDemo(db)
+}
 function demoBatal(db, logId, alasan, user) {
   const l = db.log.find((x) => x.id === logId)
-  if (!l || !['MATCH_MK', 'KONFIRMASI_NOMINAL'].includes(l.aksi) || l.dibatalkan) throw new Error('Log tidak bisa dibatalkan')
+  if (!l || !['MATCH_MK', 'KONFIRMASI_NOMINAL', 'PENGAJUAN_NOMINAL'].includes(l.aksi) || l.dibatalkan) throw new Error('Log tidak bisa dibatalkan')
   if (l.aksi === 'MATCH_MK') for (const [id, s] of [[l.internal_id, l.st_internal], [l.eksternal_id, l.st_eksternal]]) Object.assign(db.trx.find((x) => x.id === id), { status: 'Unmatched', status_trx: s ?? null, pasangan_id: null, metode_match: null, matched_by: null, matched_at: null })
+  if (l.koreksi) Object.assign(db.trx.find((x) => x.id === l.koreksi.id), l.koreksi.sebelum)
   l.dibatalkan = true
   db.log.unshift({ id: db.log[0].id + 1, waktu: new Date().toISOString(), oleh: user.nama, aksi: 'BATAL', internal_id: l.internal_id, eksternal_id: l.eksternal_id, server: l.server, modul_internal: l.modul_internal, modul_eksternal: l.modul_eksternal, nominal: l.nominal, tanggal: l.tanggal, catatan: alasan, ref_log: l.id })
   simpanDemo(db)
