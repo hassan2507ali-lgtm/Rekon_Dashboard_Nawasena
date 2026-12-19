@@ -232,7 +232,7 @@ begin
   v_ref := coalesce(btrim(i.referensi) <> '' and i.referensi = e.referensi, false);
   if not v_ref and coalesce(btrim(i.referensi), '') <> '' and coalesce(btrim(e.referensi), '') <> '' then
     raise exception 'Nomor referensi berbeda, tidak bisa dikoreksi'; end if;
-  if mk_terdaftar(s.server, s.mk) and not (v_ref and mk_terdaftar(b.server, b.mk)) then
+  if mk_terdaftar(s.server, s.mk) and not (v_ref and mk_terdaftar(b.server, b.mk))
     raise exception 'MK yang akan dikoreksi terdaftar sebagai modul sendiri'; end if;
   if not v_ref and not mk_terdaftar(b.server, b.mk) then raise exception 'MK acuan tidak terdaftar di server ini'; end if;
 
