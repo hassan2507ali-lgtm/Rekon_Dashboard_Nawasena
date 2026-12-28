@@ -19,12 +19,12 @@ import { Riwayat } from './pages/Riwayat.jsx'
 
 const TABS = [
   ['ringkasan', 'Overview', LayoutDashboard],
-  ['detail', 'Detail Data', Table2],
   ['mk', 'Match Otomatis (MK)', Zap],
   ['gl', 'Status GL/GNC', Landmark],
-  ['unit', 'Unit Kerja', Users],
-  ['data', 'Data Transaksi', List],
   ['modul', 'Status Modul', Server],
+  ['unit', 'Unit Kerja', Users],
+  ['detail', 'Detail Data', Table2],
+  ['data', 'Data Transaksi', List],
   ['riwayat', 'Riwayat Match', History],
 ]
 const PERIODE = [['semua', 'Semua'], ['1', 'Hari terakhir'], ['7', '7 hari'], ['30', '30 hari'], ['rentang', 'Rentang']]
@@ -186,6 +186,7 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
   }
 
   const ctx = { db, user, items, trxF, posisi, hariIni, rentang, filter, servers, usulan, kategori, toleransi, setToleransi, fokus, setFokus, buka, toast, muat, lolos, alerts: aktif }
+  const dimuat = diperbarui ? 'Terakhir dimuat ' + diperbarui.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : undefined
   const nMK = usulan.unik.length + usulan.ambigu.length
   const nKritis = aktif.filter((a) => a.level === 'kritis').length
 
@@ -207,7 +208,7 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
           ))}
         </nav>
         <div className="side-b">
-          <button className="side-i" onClick={() => muat()} disabled={memuat} aria-label="Muat ulang data" title={diperbarui ? 'Terakhir dimuat ' + diperbarui.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : undefined}><RefreshCw className={'ico' + (memuat ? ' putar' : '')} /><span className="side-l">{memuat ? 'Memuat…' : 'Muat ulang'}</span></button>
+          <button className="side-i" onClick={() => muat()} disabled={memuat} aria-label="Muat ulang data" title={dimuat}><RefreshCw className={'ico' + (memuat ? ' putar' : '')} /><span className="side-l">{memuat ? 'Memuat…' : 'Muat ulang'}{dimuat && <small>{dimuat}</small>}</span></button>
           <button className="side-i keluar" onClick={onKeluar} aria-label="Keluar" title={ciut ? 'Keluar' : undefined}><LogOut className="ico" /><span className="side-l">Keluar</span></button>
         </div>
       </aside>
@@ -247,7 +248,7 @@ function Dashboard({ user, tema, setTema, onKeluar }) {
               <span className="muted">s.d.</span>
               <input type="date" value={filter.sampai} min={filter.dari || undefined} onChange={(e) => setFilter({ ...filter, sampai: e.target.value })} aria-label="Sampai tanggal" />
             </>}
-            {filter.periode !== 'rentang' && <span className="plabel">{rentang[0] ? `${tgl(rentang[0], false)} – ${tgl(rentang[1])}` : 'Semua tanggal'}</span>}
+            {filter.periode !== 'rentang' && rentang[0] && <span className="plabel">{rentang[0] === rentang[1] ? tgl(rentang[1]) : `${tgl(rentang[0], false)} – ${tgl(rentang[1])}`}</span>}
             </div>
             </div>
             <div className="filter-g">

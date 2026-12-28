@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { uraiMK } from '../match.js'
+import { selisihHari, tgl } from '../lib.js'
 import { tip } from '../tip.jsx'
 import { W } from './konstanta.js'
 
@@ -31,6 +32,19 @@ export function NamaBanding({ a, b }) {
     <div className="nm">
       <span className="s">Internal</span><span className="v mono">{da}</span>
       <span className="s">Eksternal</span><span className="v mono">{dbb}</span>
+    </div>
+  )
+}
+/** Tanggal pasangan. Kalau beda tanggal, tampilkan tanggal dan status OPEN/CLOSED kedua sisi. */
+export function TanggalPasangan({ x }) {
+  const { internal: i, eksternal: e } = x
+  if (i.tanggal === e.tanggal) return <b>{tgl(i.tanggal)}</b>
+  return (
+    <div className="tgl-p">
+      {[['Internal', i], ['Eksternal', e]].map(([l, r]) => (
+        <div key={l}><span className="muted">{l}</span><b>{tgl(r.tanggal)}</b><span className={'badge ' + (r.status_trx === 'OPEN' ? 'warn' : 'mut')}>{r.status_trx || 'Tanpa status'}</span></div>
+      ))}
+      <span className="muted">beda {Math.abs(selisihHari(i.tanggal, e.tanggal))} hari</span>
     </div>
   )
 }

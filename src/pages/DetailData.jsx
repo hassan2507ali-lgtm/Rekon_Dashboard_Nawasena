@@ -1,14 +1,15 @@
 import { Fragment, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download } from 'lucide-react'
 import { itemRekon, angka, persen, rupiah, tgl, selisihHari, unduhCSV, urutUang } from '../lib.js'
 import { mkDari, normalNama, uraiMK, uangDari } from '../match.js'
 import { KAT, katDari } from '../components/konstanta.js'
 import { TabelGL } from '../components/TabelGL.jsx'
+import { TombolLipat } from '../components/TombolLipat.jsx'
 import { rekapGL } from '../rekapGL.js'
 
 const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const dua = (n) => String(n).padStart(2, '0')
-const hariTerakhir = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate() // m: 1-12
+const hariTerakhir = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate() 
 
 /** Rentang periode terpilih dan pembandingnya. Periode yang masih berjalan dipotong di posisi
  *  data, dan pembandingnya dipotong di hari yang sama supaya perbandingannya setara. */
@@ -26,7 +27,6 @@ function hitungPeriode(tahun, bulan, banding, posisi) {
   const [y, m] = !bulan || banding === 'tahun' ? [tahun - 1, bulan] : bulan === 1 ? [tahun - 1, 12] : [tahun, bulan - 1]
   return { kini, lalu: buat(y, m, potong), berjalan }
 }
-
 // Baris tabel. tipe: n = jumlah, rp = nominal, unik = jumlah unik (tidak dirata-rata), pct = rasio.
 // arah: 1 = naik itu baik, -1 = naik itu buruk, 0 = netral (menentukan warna Δ).
 const jumlah = (a) => a.reduce((x, t) => x + t.nominal, 0)
@@ -60,6 +60,15 @@ function daftarBaris(kategori, mataUang) {
     { l: 'Modul bertransaksi', kls: 'anak', tipe: 'unik', arah: 0, f: (a) => unik(a, mkDari) },
   ]
 }
+/** Tandai baris anak dengan induknya, supaya bisa diciutkan. Baris rasio selalu tampil. */
+function denganInduk(baris) {
+  let induk = null
+  return baris.map((b) => {
+    if (b.kls.includes('utama')) induk = b.l
+    else if (b.kls.includes('pisah')) induk = null
+    return { ...b, induk: b.kls.includes('anak') ? induk : null }
+  })
+}
 const tulis = (v, tipe, rata) => {
   if (v === null) return '-'
   if (tipe === 'pct') return persen(v, 2)
@@ -83,7 +92,6 @@ function Pilih({ label, value, onChange, opsi, disabled }) {
     </label>
   )
 }
-
 export function DetailData({ db, posisi, servers, kategori }) {
   // Tahun/bulan null = belum dipilih, ikut posisi data terbaru.
   const [f, setF] = useState({ unit: '', uang: '', tipe: 'total', banding: 'bulan', tahun: null, bulan: null })
@@ -91,6 +99,8 @@ export function DetailData({ db, posisi, servers, kategori }) {
   const tahun = f.tahun ?? +posisi.slice(0, 4)
   const bulan = f.bulan ?? +posisi.slice(5, 7) // 0 = semua bulan
   const rata = f.tipe === 'rata'
+  const [buka, setBuka] = useState(true) // kartu tabel dibuka atau diciutkan
+  const [tutup, setTutup] = useState(() => new Set()) // baris induk yang diciutkan
 
   const items = useMemo(() => itemRekon(db.trx).map((t) => ({ ...t, _unit: normalNama(t.unit_kerja), _uang: t.cur ? [t.cur] : uraiMK(mkDari(t)).uang })), [db])
   const opsi = useMemo(() => {
@@ -106,7 +116,6 @@ export function DetailData({ db, posisi, servers, kategori }) {
   const gl = useMemo(() => (f.unit || f.uang
     ? rekapGL(db.trx.filter((t) => !f.unit || normalNama(t.unit_kerja) === f.unit), db.modul).filter((g) => !f.uang || (f.uang === '-' ? !g.cur : g.cur === f.uang))
     : glSemua), [db, glSemua, f.unit, f.uang])
-
   const hasil = useMemo(() => {
     if (!posisi) return null
     const p = hitungPeriode(tahun, bulan, f.banding, posisi)
@@ -124,7 +133,7 @@ export function DetailData({ db, posisi, servers, kategori }) {
     })
     const hariAda = new Set(items.filter((t) => t.tanggal >= p.kini.dari && t.tanggal <= p.kini.sampai).map((t) => t.tanggal)).size
     const mataUang = urutUang(new Set([...kini.kolom.at(-1), ...lalu.kolom.at(-1)].map(uangDari)))
-    return { p, kini, lalu, hariAda, baris: daftarBaris(kategori, mataUang).map((b) => ({ ...b, kini: nilai(b, kini), lalu: nilai(b, lalu) })) }
+    return { p, kini, lalu, hariAda, baris: denganInduk(daftarBaris(kategori, mataUang)).map((b) => ({ ...b, kini: nilai(b, kini), lalu: nilai(b, lalu) })) }
   }, [items, posisi, tahun, bulan, f, servers, kategori, rata])
 
   if (!hasil) return <><div className="card empty">Belum ada data transaksi.</div><TabelGL rows={gl} /></>
@@ -132,6 +141,9 @@ export function DetailData({ db, posisi, servers, kategori }) {
   const kol = [...servers, 'Total'], T = kol.length - 1
   const gagal = db.sumber.filter((s) => !s.ok).length
   const kosong = kini.hari - hariAda
+  const semuaInduk = [...new Set(baris.map((b) => b.induk).filter(Boolean))]
+  const adaTerbuka = semuaInduk.some((l) => !tutup.has(l))
+  const lipat = (l) => { const n = new Set(tutup); if (!n.delete(l)) n.add(l); setTutup(n) }
   const tahunAda = [...new Set(opsi.bln.map((b) => b.slice(0, 4)))].reverse()
   const bulanAda = opsi.bln.filter((b) => b.startsWith(tahun + '-')).map((b) => +b.slice(5))
   const rentang = (x) => `${tgl(x.dari)} s.d. ${tgl(x.sampai)}`
@@ -143,7 +155,6 @@ export function DetailData({ db, posisi, servers, kategori }) {
     ...kol.map((s, k) => [`${s} (${p.kini.label})`, (b) => b.kini[k] ?? '']),
     ...kol.map((s, k) => [`${s} (${p.lalu.label})`, (b) => b.lalu[k] ?? '']),
   ], baris)
-
   // Daftar transaksi yang lolos semua pilihan di atas (periode, bisnis unit, mata uang)
   const trxPilihan = kini.kolom[T]
   const unduhTrx = () => unduhCSV(`rekon_item_${p.kini.dari}_sd_${p.kini.sampai}.csv`, [
@@ -151,7 +162,6 @@ export function DetailData({ db, posisi, servers, kategori }) {
     ['Unit kerja', (r) => r.unit_kerja], ['CUR', (r) => uangDari(r)], ['Branch', (r) => r.branch], ['Intact', (r) => r.intact], ['Nominal', (r) => r.nominal], ['Referensi', (r) => r.referensi], ['Status', (r) => r.status],
     ['Kategori unmatch', (r) => (belum(r) ? KAT[katDari(kategori, r)][0] : '')], ['Alasan', (r) => r.alasan], ['Metode match', (r) => r.metode_match], ['Di-match oleh', (r) => r.matched_by],
   ], trxPilihan)
-
   return (
     <>
       <div className="g2 dd-atas">
@@ -177,32 +187,31 @@ export function DetailData({ db, posisi, servers, kategori }) {
           </dl>
         </div>
       </div>
-
       <div className="card">
         <div className="card-h">
           <div><h2>Detail data</h2><div className="sub">Rekon per server, {p.kini.label} dibanding {p.lalu.label}. Δ dihitung dari kolom Total.{!lalu.n && ' Belum ada data di periode pembanding.'}</div></div>
           <div className="row">
             <button className="btn" onClick={unduh}><Download size={16} /> Unduh tabel ini</button>
             <button className="btn pri" onClick={unduhTrx} disabled={!trxPilihan.length}><Download size={16} /> Unduh Excel ({angka(trxPilihan.length)} transaksi)</button>
+            <TombolLipat buka={buka} onKlik={() => setBuka(!buka)} nama="Detail data" />
           </div>
         </div>
-        <div className="tbl-wrap"><table className="tbl dd-tbl">
+        {buka && <><div className="tbl-wrap"><table className="tbl dd-tbl">
           <thead>
-            <tr><th rowSpan={2}>Segmen</th><th colSpan={kol.length} className="batas tengah">{p.kini.label}</th><th colSpan={kol.length + 1} className="batas tengah">vs {p.lalu.label}</th></tr>
+            <tr><th rowSpan={2}>Segmen<button className="dd-semua" onClick={() => setTutup(new Set(adaTerbuka ? semuaInduk : []))}>{adaTerbuka ? 'Ciutkan semua' : 'Buka semua'}</button></th><th colSpan={kol.length} className="batas tengah">{p.kini.label}</th><th colSpan={kol.length + 1} className="batas tengah">vs {p.lalu.label}</th></tr>
             <tr>{[0, 1].map((g) => kol.map((s, k) => <th key={g + s} className={'r' + (k === 0 ? ' batas' : '')}>{s}</th>))}<th className="r">Δ</th></tr>
           </thead>
-          <tbody>{baris.map((b) => (
+          <tbody>{baris.filter((b) => !tutup.has(b.induk)).map((b) => (
             <Fragment key={b.l}>
               {b.kls.includes('pisah') && <tr className="dd-sela"><td colSpan={kol.length * 2 + 2} /></tr>}
               <tr className={'dd-' + b.kls.split(' ').join(' dd-')}>
-                <td>{b.l}</td>{sel(b, b.kini)}{sel(b, b.lalu)}<td className="r"><Delta b={b} kini={b.kini[T]} lalu={b.lalu[T]} /></td>
+                <td>{semuaInduk.includes(b.l) ? <button className="dd-lipat" aria-expanded={!tutup.has(b.l)} onClick={() => lipat(b.l)}>{tutup.has(b.l) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}{b.l}</button> : b.l}</td>{sel(b, b.kini)}{sel(b, b.lalu)}<td className="r"><Delta b={b} kini={b.kini[T]} lalu={b.lalu[T]} /></td>
               </tr>
             </Fragment>
           ))}</tbody>
         </table></div>
-        <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>Nominal ditampilkan per mata uang, tidak dikonversi. T = triliun, M = miliar, jt = juta. Δ rasio dalam basis poin (100 bps = 1%). Hijau = membaik, merah = memburuk.{p.berjalan && ' Periode masih berjalan, jadi pembanding dipotong di hari yang sama.'}</p>
+        <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>Nominal ditampilkan per mata uang, tidak dikonversi. T = triliun, M = miliar, jt = juta. Δ rasio dalam basis poin (100 bps = 1%). Hijau = membaik, merah = memburuk.{p.berjalan && ' Periode masih berjalan, jadi pembanding dipotong di hari yang sama.'}</p></>}
       </div>
-
       <TabelGL rows={gl} />
     </>
   )

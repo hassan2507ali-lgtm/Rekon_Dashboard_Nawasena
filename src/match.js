@@ -247,7 +247,7 @@ export function cariUsulanMK(rows, opsi = {}) {
       let tingkat = b.tingkat
       const alasan = [...b.alasan, 'Nominal sama persis', 'Server sama']
       if (selHari === 0) alasan.push('Tanggal sama')
-      else { alasan.push(`Selisih tanggal ${selHari} hari`, 'Transaksi yang lebih awal masih OPEN (terbawa ke batch berikutnya)'); tingkat = 'Perlu dicek' }
+      else { alasan.push(`Beda tanggal ${selHari} hari`, `Transaksi ${i.tanggal < e.tanggal ? 'internal' : 'eksternal'} lebih awal dan masih OPEN (terbawa ke batch berikutnya)`); tingkat = 'Perlu dicek' }
       if (i.referensi && e.referensi) {
         if (i.referensi === e.referensi) alasan.push('Nomor referensi sama')
         else { alasan.push('Nomor referensi berbeda'); tingkat = 'Perlu dicek' }

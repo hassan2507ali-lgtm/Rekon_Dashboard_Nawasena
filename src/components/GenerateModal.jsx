@@ -3,7 +3,7 @@ import { ArrowRight, Ban, Check, CheckCircle2, Wand2 } from 'lucide-react'
 import { koreksiMatch, rupiah, tgl } from '../lib.js'
 import { mkDari, uangDari } from '../match.js'
 import { Modal } from './Modal.jsx'
-import { NamaBanding } from './KomponenMK.jsx'
+import { NamaBanding, TanggalPasangan } from './KomponenMK.jsx'
 
 // Hasil Generate untuk pasangan yang ditolak (aturannya di saranDitolak, match.js)
 export const HASIL = { koreksi: ['Bisa dikoreksi', 'ok'], pasangan: ['Ada pasangan yang benar', 'acc'], tolak: ['Tetap ditolak', 'err'] }
@@ -19,7 +19,7 @@ export function GenerateModal({ x, user, db, boleh, onTutup, onSelesai, onPasang
     try { await koreksiMatch(x, catatan.trim(), user, db); onSelesai() } catch (e) { setGalat(e.message); setProses(false) }
   }
   return (
-    <Modal lebar judul={<><Wand2 size={18} style={{ verticalAlign: -3 }} /> Hasil generate</>} sub={`${x.internal.server} · ${tgl(x.internal.tanggal)} · ${rupiah(x.internal.nominal, false, uangDari(x.internal))}`} onTutup={tutup}
+    <Modal lebar judul={<><Wand2 size={18} style={{ verticalAlign: -3 }} /> Hasil generate</>} sub={`${x.internal.server} · ${x.internal.tanggal === x.eksternal.tanggal ? tgl(x.internal.tanggal) + ' · ' : ''}${rupiah(x.internal.nominal, false, uangDari(x.internal))}`} onTutup={tutup}
       kaki={<>
         <button className="btn" onClick={tutup} disabled={proses}>Tutup</button>
         {s.jenis === 'pasangan' && <button className="btn pri" onClick={() => onPasangan(s.edges)}>Buka pasangan yang benar <ArrowRight size={16} /></button>}
@@ -27,6 +27,7 @@ export function GenerateModal({ x, user, db, boleh, onTutup, onSelesai, onPasang
       </>}>
       <div className="row" style={{ marginBottom: 10 }}><span className={'badge ' + HASIL[s.jenis][1]}>{HASIL[s.jenis][0]}</span><span className="muted">Awalnya ditolak: {x.alasan}</span></div>
       <NamaBanding a={mkDari(x.internal)} b={mkDari(x.eksternal)} />
+      {x.internal.tanggal !== x.eksternal.tanggal && <div style={{ marginTop: 8 }}><TanggalPasangan x={x} /></div>}
 
       {s.jenis === 'koreksi' && <>
         <div className="gen-box">

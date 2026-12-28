@@ -68,7 +68,7 @@ Isi tabel `transaksi_rekon` dari output IRS (Table Editor > Insert > Import data
 | cur, branch, intact | mata uang, kode cabang, nomor rekening internal (opsional) |
 | no_gl, gl_name, sic, kategori_fitur | rincian GL (opsional) |
 
-Kolom opsional di atas dipakai tabel **Rincian per GL / GNC** di halaman Detail Data. Untuk data contoh, isi dengan menjalankan `supabase/data-contoh-kolom.sql`.
+Kolom opsional di atas dipakai tabel **Rincian GL / GNC per status** di halaman Detail Data. Untuk data contoh, isi dengan menjalankan `supabase/data-contoh-kolom.sql`.
 
 Kalau tabel server dibuat setelah `setup.sql`, jalankan ulang `setup.sql` supaya user login diberi izin baca. Tabel status modul per server (`ECO_H1`, `CTO_H1`, `ECO_H0`) memakai kolom `ObjectiveID`, `NAME` (BISNIS UNIT), `ObjectiveName`, `Active/Inactive`, `Terakhir_Jalan`, `STATUS_REKON`, `STATUS_TRANSAKSI`. Daftar tabelnya diatur di `VITE_TABEL_SERVER`.
 
@@ -86,7 +86,7 @@ Syarat usulan (semua wajib):
 
 1. Satu baris internal + satu baris eksternal, keduanya Unmatched, server sama, termasuk 3 server rekon.
 2. **Nominal sama persis sampai sen.** Nominal tidak bisa di-match. Pasangan dengan selisih nominal hanya muncul di daftar "Selisih nominal" dan bisa diunduh.
-3. Tanggal sama. Kalau toleransi "Termasuk transaksi OPEN beda tanggal" dipilih, pasangan boleh beda tanggal berapa hari pun, asalkan transaksi yang tanggalnya lebih awal masih OPEN (rekon bulk, terbawa ke batch berikutnya) dan pasangannya OPEN atau CLOSED. Berlaku untuk sisi internal maupun eksternal. Hasilnya otomatis "Perlu dicek". Status kosong = tidak boleh beda tanggal.
+3. Tanggal sama. Kalau toleransi "Tambah pasangan beda tanggal (yang lebih awal masih OPEN)" dipilih, tanggal dan status kedua sisi ditampilkan di setiap pasangan, dan pasangan boleh beda tanggal berapa hari pun, asalkan transaksi yang tanggalnya lebih awal masih OPEN (rekon bulk, terbawa ke batch berikutnya) dan pasangannya OPEN atau CLOSED. Berlaku untuk sisi internal maupun eksternal. Hasilnya otomatis "Perlu dicek". Status kosong = tidak boleh beda tanggal.
 4. Nomor GL/GNC, kode cabang, mata uang, jenis rekon, dan semua kode berangka **sama persis**. Grup bisnis dan produk sama.
 5. MK eksternal bukan MK lain yang terdaftar di server itu.
 6. Hanya satu calon di kedua arah. Kalau lebih, masuk "Perlu pilih manual".
